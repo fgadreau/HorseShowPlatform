@@ -6820,10 +6820,14 @@ function profileDefaultsFromUser(user: User): Pick<UserProfile, "first_name" | "
   const metadata = user.user_metadata ?? {};
   const emailName = user.email?.split("@")[0] ?? "user";
   const [firstName, ...rest] = emailName.split(/[._-]/).filter(Boolean);
+  const googleName = user.app_metadata?.provider === "google"
+    ? metadataText(metadata, "full_name") ?? metadataText(metadata, "name")
+    : null;
+  const [googleFirstName, ...googleLastNames] = googleName?.split(/\s+/) ?? [];
 
   return {
-    first_name: metadataText(metadata, "first_name") ?? titleCase(firstName),
-    last_name: metadataText(metadata, "last_name") ?? titleCase(rest.join(" ")),
+    first_name: metadataText(metadata, "first_name") ?? metadataText(metadata, "given_name") ?? googleFirstName ?? titleCase(firstName),
+    last_name: metadataText(metadata, "last_name") ?? metadataText(metadata, "family_name") ?? (googleLastNames.join(" ") || null) ?? titleCase(rest.join(" ")),
     phone: metadataText(metadata, "phone"),
     type_user: profileTypeFromMetadata(metadata) ?? "owner",
   };
