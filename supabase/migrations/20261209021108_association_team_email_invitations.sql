@@ -1,8 +1,14 @@
 -- Secure, email-bound invitations for association management teams.
 alter table public.association_invitations
-  add column if not exists expires_at timestamptz not null default (now() + interval '14 days'),
+  add column if not exists expires_at timestamptz,
   add column if not exists sent_at timestamptz,
   add column if not exists delivery_required boolean not null default false;
+
+update public.association_invitations
+  set expires_at=created_at+interval '14 days' where expires_at is null;
+alter table public.association_invitations
+  alter column expires_at set default (now()+interval '14 days'),
+  alter column expires_at set not null;
 
 alter table public.association_invitations alter column role set default 'user';
 update public.association_invitations set role='user' where role='member';
