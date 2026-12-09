@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { NoticeBanner } from "../../components/ui";
 import { errorMessage } from "../../lib/display";
+import { isExternalMembershipIssuer } from "../../lib/externalMembershipIssuers";
 import { createEligibilityRequirement, updateEligibilityRequirement } from "../../services/supabaseServices";
 import type { DisciplineCredentialIssuer, EligibilityRequirement, ExternalCredentialIssuer, ExternalCredentialProduct, IncentiveProgram, Organization } from "../../types/domain";
 import type { Notice } from "../../types/ui";
@@ -39,7 +40,14 @@ export function EligibilityRequirementsEditor({
       .filter((link) => disciplineIds.includes(link.discipline_id) && link.is_active)
       .map((link) => link.external_credential_issuer_id),
   ), [disciplineCredentialIssuers, disciplineIds]);
-  const issuers = externalCredentialIssuers.filter((issuer) => allowedIssuerIds.has(issuer.id));
+  const existingMembershipIssuerIds = new Set(ownRequirements
+    .filter((requirement) => requirement.is_active && requirement.is_required && requirement.requirement_type === "external_contact_credential")
+    .map((requirement) => requirement.external_credential_issuer_id));
+  const issuers = externalCredentialIssuers.filter((issuer) =>
+    allowedIssuerIds.has(issuer.id) && (
+      issuer.issuer_type === "breed_registry" || isExternalMembershipIssuer(issuer) || existingMembershipIssuerIds.has(issuer.id)
+    ),
+  );
   const insuranceProducts = externalCredentialProducts.filter((product) => allowedIssuerIds.has(product.external_credential_issuer_id) && product.includes_liability_insurance && product.is_active);
   const activeKeys = new Set(ownRequirements.filter((requirement) => requirement.is_active && requirement.is_required).map(requirementKey));
   const insuranceGroup = `${scopeType}-rider-insurance:${scopeId}`;
@@ -84,7 +92,7 @@ export function EligibilityRequirementsEditor({
 
   const templates: RequirementTemplate[] = [
     { requirement_type: "host_membership", subject_type: "rider", external_credential_issuer_id: null, credential_product_id: null, incentive_program_id: null, credential_type: "membership", requirement_group_code: null, match_rule: "all", label: "Carte de membre de l’association pour le cavalier" },
-    ...issuers.filter((issuer) => issuer.issuer_type !== "insurance_provider").map((issuer): RequirementTemplate => issuer.issuer_type === "breed_registry"
+    ...issuers.map((issuer): RequirementTemplate => issuer.issuer_type === "breed_registry"
       ? { requirement_type: "horse_registration", subject_type: "horse", external_credential_issuer_id: issuer.id, credential_product_id: null, incentive_program_id: null, credential_type: "registration", requirement_group_code: null, match_rule: "all", label: `Enregistrement du cheval — ${issuer.name}` }
       : { requirement_type: "external_contact_credential", subject_type: "rider", external_credential_issuer_id: issuer.id, credential_product_id: null, incentive_program_id: null, credential_type: "membership", requirement_group_code: null, match_rule: "all", label: `Adhésion du cavalier — ${issuer.name}` }),
     ...((scopeType === "class" || scopeType === "class_template")

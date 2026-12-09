@@ -8,11 +8,23 @@ import { mkdirSync } from 'node:fs';
 mkdirSync('.tmp/association-settings-ui', { recursive: true });
 const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main id="root" style="max-width:1120px;margin:24px auto;padding:16px"></main><script type="module">
 import React from 'react';import {createRoot} from 'react-dom/client';import {SettingsView} from '/src/features/settings/SettingsView.tsx';import '/src/styles.css';
+import {buildExternalMembershipFields,buildHorseExternalIdentifierFields} from '/src/features/dashboard/shared.tsx';
 window.calls=[];window.teamLoads=0;window.billingLoads=0;const locale=new URLSearchParams(location.search).get('locale')||'fr';
 const organization={id:'org',name:'Association équestre des Laurentides',slug:'laurentides',short_name:'AEL',country:'CA',state:'QC',currency:'CAD',tax_rate:14.975,tax_name:'TPS',tax_number:'TPS-TEST',secondary_tax_name:'TVQ',secondary_tax_number:'TVQ-TEST',back_number_policy:'horse'};
+const opt={issuer_type:'provincial_territorial_sport_organization',country_code:'CA',is_active:true,metadata:{equestrian_canada_partner:true}};
+const issuers=[
+  {id:'nrha',code:'NRHA',name:'National Reining Horse Association',is_active:true},
+  {...opt,id:'cq',code:'CHEVAL_QUEBEC',name:'Cheval Québec',subdivision_code:'CA-QC'},
+  {...opt,id:'yukon',code:'EQUINE_ASSOCIATION_OF_YUKON',name:'Equine Association of Yukon',subdivision_code:'CA-YT'},
+  {...opt,id:'unlisted',code:'UNLISTED',name:'Unlisted partner',metadata:{}},
+  {id:'aqha',code:'AQHA',name:'American Quarter Horse Association',issuer_type:'breed_registry',is_active:true},
+];
+window.membershipOptions=buildExternalMembershipFields('rider',issuers,[]).map(field=>field.organization.code);
+window.existingMembershipOptions=buildExternalMembershipFields('rider',issuers,[],[{external_credential_issuer_id:'aqha'}]).map(field=>field.organization.code);
+window.horseOptions=buildHorseExternalIdentifierFields(issuers).map(issuer=>issuer.code);
 const context={profile:{id:'me',first_name:'Alex',last_name:'Martin',type_user:'admin'},isPlatformAdmin:false,organizationMembers:[{organization_id:'org',user_id:'me',role:'admin'}],organizationDisciplines:[],disciplines:[],disciplineGoverningBodies:[],disciplineCredentialIssuers:[],organizationDisciplineGoverningBodies:[],sanctioningBodies:[],externalCredentialIssuers:[],externalCredentialProducts:[],eligibilityRequirements:[],contacts:[]};
 const record=kind=>async(...args)=>window.calls.push({kind,args});
-createRoot(document.getElementById('root')).render(React.createElement(SettingsView,{locale,context,organization,externalCredentialIssuers:[],healthPolicy:null,healthPolicies:[],membershipRequirements:[],membershipTypes:[],products:[],onRefresh:()=>{},onCreateOrganizationMembershipType:record('createMembership'),onCreateOrganizationProduct:record('createProduct'),onSetExternalMembershipRequirement:record('requirement'),onSetOrganizationHealthPolicy:record('health'),onUpdateOrganizationHealthSettings:record('organization'),onUpdateOrganizationMembershipType:record('updateMembership'),onUpdateOrganizationProduct:record('updateProduct')}));</script></body></html>`;
+createRoot(document.getElementById('root')).render(React.createElement(SettingsView,{locale,context,organization,externalCredentialIssuers:issuers,healthPolicy:null,healthPolicies:[],membershipRequirements:[],membershipTypes:[],products:[],onRefresh:()=>{},onCreateOrganizationMembershipType:record('createMembership'),onCreateOrganizationProduct:record('createProduct'),onSetExternalMembershipRequirement:record('requirement'),onSetOrganizationHealthPolicy:record('health'),onUpdateOrganizationHealthSettings:record('organization'),onUpdateOrganizationMembershipType:record('updateMembership'),onUpdateOrganizationProduct:record('updateProduct')}));</script></body></html>`;
 const server = await createServer({ configFile: false, envDir: false, plugins: [react(), { name: 'settings-test', enforce: 'pre', resolveId(source, importer) {
   if (source === './associationTeamService' && importer?.includes('AssociationTeamSettings')) return '\0team-mock';
   if (source === '../../services/billingFolio' && importer?.includes('MembershipBillingSetup')) return '\0billing-mock';
@@ -76,7 +88,15 @@ try {
     await selector.selectOption('membership-billing');await expect(page.getByRole('heading',{name:fr?'Relier les cartes à la facturation':'Connect memberships to billing'})).toBeVisible();
     await selector.selectOption('disciplines');await expect(page.getByText('Répertoires de l’association',{exact:true})).toBeVisible();
     await selector.selectOption('health');await expect(page.getByLabel(fr?"Politique de dossard de l'association":'Association back number policy')).toBeVisible();
-    await selector.selectOption('credentials');await expect(page.getByText(fr?'Aucun émetteur externe configuré.':'No external credential issuer configured.',{exact:true})).toBeVisible();
+    await selector.selectOption('credentials');
+    const credentialChoices=page.locator('[data-settings-card="credentials"] .requirement-row');
+    await expect(credentialChoices.locator('strong')).toHaveText(['NRHA','CHEVAL_QUEBEC','EQUINE_ASSOCIATION_OF_YUKON']);
+    const catalogs=await page.evaluate(()=>[window.membershipOptions,window.existingMembershipOptions,window.horseOptions]);
+    assert.deepEqual(catalogs,[
+      ['CHEVAL_QUEBEC','EQUINE_ASSOCIATION_OF_YUKON','NRHA'],
+      ['AQHA','CHEVAL_QUEBEC','EQUINE_ASSOCIATION_OF_YUKON','NRHA'],
+      ['AQHA','NRHA'],
+    ]);
     await selector.selectOption('memberships');await expect(page.getByText(fr?'Aucun type de carte configuré.':'No membership type configured.',{exact:true})).toBeVisible();
     await page.setViewportSize({width:390,height:844});await page.screenshot({path:'.tmp/association-settings-ui/mobile-'+locale+'.png'});
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));

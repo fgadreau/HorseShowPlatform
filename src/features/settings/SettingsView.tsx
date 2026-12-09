@@ -8,6 +8,7 @@ import { AssociationSettingsLayout, SettingsSection } from './AssociationSetting
 import { EmptyState, ViewIntro } from "../../components/ui";
 import { canadianProvinceOptions, countryOptions, currencyOptions, taxPresetById, taxPresetForLocation, taxPresetIdForValues, taxPresetsForLocation, type TaxPreset } from "../../lib/billingSettings";
 import { errorMessage, formatCurrency, formatDate, numericValue } from "../../lib/display";
+import { isExternalMembershipIssuer } from "../../lib/externalMembershipIssuers";
 import type { Locale } from "../../lib/i18n";
 import type { AppContext } from "../../services/supabaseServices";
 import { createOrganizationMembershipType, createOrganizationProduct, setOrganizationExternalCredentialRequirement, setOrganizationHealthPolicy, updateOrganizationHealthSettings, updateOrganizationMembershipType, updateOrganizationProduct } from "../../services/supabaseServices";
@@ -251,6 +252,9 @@ function SettingsView({
     membershipRequirements
       .filter((requirement) => requirement.contact_type === "rider" && requirement.is_required)
       .map((requirement) => requirement.external_credential_issuer_id),
+  );
+  const membershipIssuers = externalCredentialIssuers.filter((issuer) =>
+    isExternalMembershipIssuer(issuer) || riderRequirementIds.has(issuer.id),
   );
   const sortedMembershipTypes = [...membershipTypes].sort((left, right) => {
     if (left.season_year !== right.season_year) {
@@ -887,7 +891,7 @@ function SettingsView({
         description={uiText(locale, "Exigences appliquées aux fiches de cavalier de cette association.", "Requirements applied to rider records for this association.")}
       >
         <div className="requirement-list">
-          {externalCredentialIssuers.map((externalCredentialIssuer) => {
+          {membershipIssuers.map((externalCredentialIssuer) => {
             const checked = riderRequirementIds.has(externalCredentialIssuer.id);
             return (
               <label className="requirement-row" key={externalCredentialIssuer.id}>
@@ -909,7 +913,7 @@ function SettingsView({
               </label>
             );
           })}
-          {!externalCredentialIssuers.length ? <EmptyState label={uiText(locale, "Aucun émetteur externe configuré.", "No external credential issuer configured.")} /> : null}
+          {!membershipIssuers.length ? <EmptyState label={uiText(locale, "Aucun émetteur externe configuré.", "No external credential issuer configured.")} /> : null}
         </div>
       </SettingsSection>
 
