@@ -17,6 +17,7 @@
     "test:membership-csv": "node --test scripts/membership-csv.test.mjs",
     "test:association-settings:browser": "node scripts/association-settings.browser.mjs",
     "test:association-team:browser": "node scripts/association-team.browser.mjs",
+    "test:association-invitation-email": "node --test scripts/association-invitation-email.test.mjs",
     "test:show-settings:browser": "node scripts/show-settings.browser.mjs",
     "test:entry-lifecycle:sql": "node scripts/entry-lifecycle-sql.mjs",
     "test:entry-lifecycle:browser": "node scripts/entry-lifecycle.browser.mjs",

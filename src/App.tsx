@@ -1,6 +1,6 @@
 import {sourceBillingError} from "./features/finance/presentation";
 import {financeRoute} from './features/finance/navigation';
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { AuthScreen } from "./features/auth/AuthScreen";
 import { LoadingScreen } from "./features/setup/LoadingScreen";
@@ -89,6 +89,7 @@ import {
   type AppContext,
 } from "./services/supabaseServices";
 import type { Notice, ViewKey } from "./types/ui";
+import { acceptPendingAssociationInvitations } from "./features/settings/associationTeamService";
 
 const Dashboard = lazy(() => import("./features/dashboard/Dashboard").then((module) => ({ default: module.Dashboard })));
 
@@ -119,8 +120,9 @@ function HspApp() {
   const [selectedOrganizationId, setSelectedOrganizationId] = useState(()=>financeRoute()?.org??"");
   const [loading, setLoading] = useState(isSupabaseConfigured);
   const [contextLoadError, setContextLoadError] = useState("");
-  const [showAuth, setShowAuth] = useState(false);
+  const [showAuth, setShowAuth] = useState(() => new URLSearchParams(window.location.search).has("invitation"));
   const [notice, setNotice] = useState<Notice | null>(null);
+  const invitationCheck = useRef<{ key: string; pending: Promise<unknown> } | null>(null);
   const t = translations[locale];
 
   useEffect(()=>{const onPop=()=>{const route=financeRoute();if(route){setActiveView(route.view);if(route.org&&route.org!==selectedOrganizationId){setSelectedOrganizationId(route.org);void refreshContext(session,route.org);}}};window.addEventListener('popstate',onPop);return()=>window.removeEventListener('popstate',onPop);},[session,selectedOrganizationId]);
@@ -174,6 +176,7 @@ function HspApp() {
 
   useEffect(() => {
     if (!session?.user) {
+      invitationCheck.current = null;
       setContext(null);
       setContextLoadError("");
       setSelectedOrganizationId(financeRoute()?.org??"");
@@ -207,6 +210,15 @@ function HspApp() {
     setNotice(null);
 
     try {
+      const invitationKey = `${activeSession.user.id}:${activeSession.user.email ?? ""}`;
+      if (activeSession.user.email_confirmed_at && invitationCheck.current?.key !== invitationKey) {
+        const pending = acceptPendingAssociationInvitations().catch(error => {
+          if (invitationCheck.current?.pending === pending) invitationCheck.current = null;
+          console.warn("Could not check pending association invitations", error);
+        });
+        invitationCheck.current = { key: invitationKey, pending };
+      }
+      if (invitationCheck.current?.key === invitationKey) await invitationCheck.current.pending;
       const nextContext = await loadAppContext(activeSession.user, organizationId || undefined);
       setContext(nextContext);
       setContextLoadError("");

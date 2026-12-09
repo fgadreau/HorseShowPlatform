@@ -17,7 +17,7 @@ const server = await createServer({ configFile: false, envDir: false, plugins: [
   if (source === './associationTeamService' && importer?.includes('AssociationTeamSettings')) return '\0team-mock';
   if (source === '../../services/billingFolio' && importer?.includes('MembershipBillingSetup')) return '\0billing-mock';
 }, load(id) {
-  if (id === '\0team-mock') return `export async function loadAssociationTeam(){window.teamLoads++;return [{id:'admin',profile_id:'me',email:'alex@example.test',display_name:'Alex Martin',role:'admin'}]}export async function saveAssociationRole(){}export async function removeAssociationMember(){}`;
+  if (id === '\0team-mock') return `export async function loadAssociationTeam(){window.teamLoads++;return [{id:'admin',profile_id:'me',email:'alex@example.test',display_name:'Alex Martin',role:'admin'}]}export async function saveAssociationRole(){}export async function removeAssociationMember(){}export async function inviteAssociationMember(){}`;
   if (id === '\0billing-mock') return `export async function billingRpc(){window.billingLoads++;return {types:[],legacy:[],payers:[],can_configure:true}}`;
 }, configureServer(server) { server.middlewares.use('/settings-test', async (_req,res,next) => { try { res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml('/settings-test',html)); } catch(error) { next(error); } }); } }], server: { host:'127.0.0.1',port:5204,strictPort:true } });
 let browser;
