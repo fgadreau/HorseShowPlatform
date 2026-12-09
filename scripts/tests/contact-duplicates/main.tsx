@@ -10,4 +10,34 @@ const initial=[1,2,3].map(i=>({id:'contact'+i,first_name:'Yannick',last_name:'Go
 window.creations=[];window.dismissals=[];window.reuses=[];
 initial.push({id:'unrelated',first_name:'Other',last_name:'Person',middle_name:null,type:'rider',email:null,phone:null,date_of_birth:'1990-01-01'});
 function Fixture(){const [contacts,setContacts]=useState(initial),[value,setValue]=useState('');return <main style={{maxWidth:900,margin:'0 auto',padding:12}}>{scenario==='edit'?<ContactEditForm contact={{...initial[0],middle_name:'Pierre'}} locale={locale} onCancel={()=>{}} onUpdateContact={async(id,input)=>{window.creations.push({id,...input});}}/>:scenario==='picker'?<ContactPicker contacts={contacts} contactRoles={["owner","payer","booker","agent"].map(role=>({contact_id:"contact1",role,organization_id:"org"}))} organization={organization} role="rider" label="Rider" locale={locale} value={value} onChange={value=>{window.reuses.push(value);setValue(value);}} onCreateContact={async input=>{window.creations.push(input);const contact={...input,id:'new'+window.creations.length};setContacts(current=>[...current,contact]);return contact;}}/>:<ContactForm contacts={contacts} organization={organization} locale={locale} onSearchIdentityCandidates={scenario==='dismissed'?async()=>[]:undefined} onDismissIdentityCandidate={async candidate=>{window.dismissals.push(candidate);}} onCreateContact={async input=>{window.creations.push(input);setContacts(current=>[...current,{...input,id:'new'+window.creations.length}]);}} onCreated={()=>{window.reuses.push('form-completed');}}/>}</main>;}
-createRoot(document.getElementById('root')!).render(<Fixture/>);
+const officialPartner = {
+  issuer_type: 'provincial_territorial_sport_organization',
+  country_code: 'CA',
+  is_active: true,
+  metadata: {equestrian_canada_partner: true},
+};
+const membershipIssuers = [
+  {...officialPartner, id: 'cq', code: 'CHEVAL_QUEBEC', name: 'Cheval Québec'},
+  {id: 'nrha', code: 'NRHA', name: 'National Reining Horse Association', is_active: true},
+  {...officialPartner, id: 'nl', code: 'NLEA', name: 'Newfoundland and Labrador Equestrian Association'},
+];
+
+function MembershipFixture() {
+  return <main style={{maxWidth:900,margin:'0 auto',padding:12}}>
+    {scenario === 'memberships-edit' ? (
+      <ContactEditForm
+        contact={initial[0]}
+        contactExternalIdentifiers={[{contact_id: initial[0].id, external_credential_issuer_id: 'cq', identifier_value: 'CQ-123'}]}
+        externalCredentialIssuers={membershipIssuers}
+        locale={locale}
+        onCancel={() => {}}
+        onUpdateContact={async (_id, input) => { window.creations.push(input); }}
+      />
+    ) : (
+      <ContactForm organization={organization} locale={locale} externalCredentialIssuers={membershipIssuers}
+        onCreateContact={async (input) => { window.creations.push(input); }} />
+    )}
+  </main>;
+}
+
+createRoot(document.getElementById('root')!).render(scenario.startsWith('memberships-') ? <MembershipFixture/> : <Fixture/>);

@@ -42,5 +42,28 @@ try{
   assert.equal(await page.evaluate(()=>window.creations[0].type),'owner');
   assert.equal(await page.evaluate(()=>window.creations[0].middle_name),'Pierre');
  }
+ for(const [locale,scenario,width] of [['fr','memberships-new',320],['en','memberships-edit',1200]]){
+  await page.setViewportSize({width,height:900});
+  await page.goto(`http://127.0.0.1:5195/scripts/tests/contact-duplicates/index.html?locale=${locale}&scenario=${scenario}`);
+  if(scenario==='memberships-new'){
+   await page.getByRole('button',{name:'Création manuelle',exact:true}).click();
+   await page.getByLabel('Prénom',{exact:true}).fill('Camille');
+   await page.getByLabel('Nom',{exact:true}).fill('Test');
+  }
+  const groups=page.locator('.external-membership-group');
+  await expect(groups.locator('legend')).toHaveText(['NRHA',locale==='fr'?'OPTS':'PTSOs']);
+  await expect(groups.nth(0).getByRole('textbox')).toHaveCount(1);
+  await expect(groups.nth(0).getByRole('button',{name:/NRHA/})).toHaveCount(1);
+  await expect(groups.nth(1).getByRole('textbox')).toHaveCount(2);
+  await expect(groups.nth(1).getByLabel('Cheval Québec #')).toHaveValue(scenario==='memberships-edit'?'CQ-123':'');
+  await groups.nth(0).getByRole('textbox').fill('123456');
+  await groups.nth(1).getByLabel('Cheval Québec #').fill('CQ-456');
+  await page.getByRole('button',{name:locale==='fr'?'Créer le contact':'Save changes',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>window.creations.length)).toBe(1);
+  const memberships=await page.evaluate(()=>window.creations[0].external_memberships);
+  assert(memberships.some(row=>row.external_credential_issuer_id==='nrha'&&row.identifier_value==='123456'));
+  assert(memberships.some(row=>row.external_credential_issuer_id==='cq'&&row.identifier_value==='CQ-456'));
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ }
  assert.deepEqual(errors,[]);console.log('PASS: name-only contact choices and selection, no role/type controls, edit preserves stored type; duplicate review and reuse; FR/EN mobile, external traffic blocked.');
 }finally{await browser?.close();await server.close();}

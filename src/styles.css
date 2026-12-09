@@ -3110,6 +3110,22 @@ summary:focus-visible,
   border-color: var(--border);
 }
 
+.external-membership-group {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.external-membership-group-content {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.external-membership-entry + .external-membership-entry {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
 .nrha-import-preview,
 .nrha-import-owner-panel,
 .nrha-data-import-panel {

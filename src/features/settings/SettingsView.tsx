@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { AssociationSettingsLayout, SettingsSection } from './AssociationSettingsLayout';
 import { EmptyState, ViewIntro } from "../../components/ui";
+import { ExternalMembershipGroups } from "../../components/ExternalMembershipGroups";
 import { canadianProvinceOptions, countryOptions, currencyOptions, taxPresetById, taxPresetForLocation, taxPresetIdForValues, taxPresetsForLocation, type TaxPreset } from "../../lib/billingSettings";
 import { errorMessage, formatCurrency, formatDate, numericValue } from "../../lib/display";
 import { isExternalMembershipIssuer } from "../../lib/externalMembershipIssuers";
@@ -891,28 +892,33 @@ function SettingsView({
         description={uiText(locale, "Exigences appliquées aux fiches de cavalier de cette association.", "Requirements applied to rider records for this association.")}
       >
         <div className="requirement-list">
-          {membershipIssuers.map((externalCredentialIssuer) => {
-            const checked = riderRequirementIds.has(externalCredentialIssuer.id);
-            return (
-              <label className="requirement-row" key={externalCredentialIssuer.id}>
-                <input
-                  checked={checked}
-                  disabled={!organization || busyRequirementId === externalCredentialIssuer.id}
-                  type="checkbox"
-                  onChange={(event) => void handleRequirementToggle(externalCredentialIssuer, event.target.checked)}
-                />
-                <span>
-                  <strong>{externalCredentialIssuer.code}</strong>
-                  {externalCredentialIssuer.name}
-                </span>
-                <small>
-                  {externalCredentialIssuer.issuer_type === "provincial_territorial_sport_organization"
-                    ? uiText(locale, `OPTS${externalCredentialIssuer.subdivision_code ? ` · ${externalCredentialIssuer.subdivision_code}` : ""}`, `PTSO${externalCredentialIssuer.subdivision_code ? ` · ${externalCredentialIssuer.subdivision_code}` : ""}`)
-                    : uiText(locale, "Validation manuelle ou par source liée", "Manual or linked-source validation")}
-                </small>
-              </label>
-            );
-          })}
+          <ExternalMembershipGroups
+            items={membershipIssuers}
+            getIssuer={(issuer) => issuer}
+            locale={locale}
+            renderItem={(externalCredentialIssuer) => {
+              const checked = riderRequirementIds.has(externalCredentialIssuer.id);
+              return (
+                <label className="requirement-row">
+                  <input
+                    checked={checked}
+                    disabled={!organization || busyRequirementId === externalCredentialIssuer.id}
+                    type="checkbox"
+                    onChange={(event) => void handleRequirementToggle(externalCredentialIssuer, event.target.checked)}
+                  />
+                  <span>
+                    <strong>{externalCredentialIssuer.code}</strong>
+                    {externalCredentialIssuer.name}
+                  </span>
+                  <small>
+                    {externalCredentialIssuer.issuer_type === "provincial_territorial_sport_organization"
+                      ? uiText(locale, `OPTS${externalCredentialIssuer.subdivision_code ? ` · ${externalCredentialIssuer.subdivision_code}` : ""}`, `PTSO${externalCredentialIssuer.subdivision_code ? ` · ${externalCredentialIssuer.subdivision_code}` : ""}`)
+                      : uiText(locale, "Validation manuelle ou par source liée", "Manual or linked-source validation")}
+                  </small>
+                </label>
+              );
+            }}
+          />
           {!membershipIssuers.length ? <EmptyState label={uiText(locale, "Aucun émetteur externe configuré.", "No external credential issuer configured.")} /> : null}
         </div>
       </SettingsSection>
