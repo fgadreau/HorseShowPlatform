@@ -8,7 +8,7 @@ import { defaultAcceptedExternalImportKeys } from "../../lib/externalImportPropo
 import type { Locale } from "../../lib/i18n";
 import { updateContact, verifyNrhaMember } from "../../services/supabaseServices";
 import type { Contact, ContactExternalIdentifier, ExternalCredentialIssuer, ExternalCredentialProduct, OrganizationExternalCredentialRequirement } from "../../types/domain";
-import { uiText, buildExternalMembershipFields, InlineHealthMessage } from "../dashboard/shared";
+import { uiText, buildExternalMembershipFields, hasMissingExternalMembershipNumber, InlineHealthMessage } from "../dashboard/shared";
 import {
   integerFromMembershipNumber,
   compareNrhaMemberIdentity,
@@ -155,10 +155,12 @@ function ContactEditForm({
             message: uiText(locale, "Validation NRHA à refaire: les données protégées ne correspondent plus à la fiche validée.", "NRHA validation required again: protected data no longer matches the validated record."),
           }
         : null);
-  const missingRequiredMembership = externalMembershipFields.some((field) => field.required && !membershipNumbers[field.organization.id]?.trim());
+  const missingRequiredMembership = hasMissingExternalMembershipNumber(externalMembershipFields, membershipNumbers);
+  const requiresOpts = externalMembershipFields.some((field) => field.alternativeGroups.includes("opts"));
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (missingRequiredMembership) return;
     setSaveMessage(null);
     setBusy(true);
 
@@ -506,6 +508,7 @@ function ContactEditForm({
               items={externalMembershipFields}
               getIssuer={(field) => field.organization}
               locale={locale}
+              optsDetails={requiresOpts ? <span className="input-help">{uiText(locale, "Indiquez au moins un numéro parmi les OPTS acceptées par l’association.", "Enter at least one membership number from a PTSO accepted by the association.")}</span> : null}
               nrhaDetails={<>
                 <InlineHealthMessage value={displayedNrhaMemberMessage} />
                 {nrhaMemberRows.length ? (
@@ -555,7 +558,7 @@ function ContactEditForm({
             }}
           />
         ) : null}
-        <FormActions busy={busy} cancelLabel={uiText(locale, "Annuler", "Cancel")} saveLabel={uiText(locale, "Sauvegarder", "Save changes")} onCancel={onCancel} />
+        <FormActions busy={busy} disabled={missingRequiredMembership} cancelLabel={uiText(locale, "Annuler", "Cancel")} saveLabel={uiText(locale, "Sauvegarder", "Save changes")} onCancel={onCancel} />
       </form>
     </section>
   );

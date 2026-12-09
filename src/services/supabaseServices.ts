@@ -2256,12 +2256,15 @@ export async function deleteContact(id: string) {
 
 export async function setOrganizationExternalCredentialRequirement(input: {
   organization_id: string;
-  external_credential_issuer_id: string;
   contact_type: Contact["type"];
   requirement_group_code?: string | null;
   match_rule?: OrganizationExternalCredentialRequirement["match_rule"];
   is_required: boolean;
-}) {
+} & ({ external_credential_issuer_id: string } | { external_credential_issuer_ids: string[] })) {
+  const issuerIds = "external_credential_issuer_ids" in input
+    ? input.external_credential_issuer_ids
+    : [input.external_credential_issuer_id];
+  if (!issuerIds.length) return;
   const client = requireSupabase();
 
   if (!input.is_required) {
@@ -2269,7 +2272,7 @@ export async function setOrganizationExternalCredentialRequirement(input: {
       .from("organization_external_credential_requirements")
       .delete()
       .eq("organization_id", input.organization_id)
-      .eq("external_credential_issuer_id", input.external_credential_issuer_id)
+      .in("external_credential_issuer_id", issuerIds)
       .eq("contact_type", input.contact_type)
       .eq("identifier_type", "membership");
 
@@ -2281,9 +2284,9 @@ export async function setOrganizationExternalCredentialRequirement(input: {
   }
 
   const { error } = await client.from("organization_external_credential_requirements").upsert(
-    {
+    issuerIds.map((issuerId) => ({
       organization_id: input.organization_id,
-      external_credential_issuer_id: input.external_credential_issuer_id,
+      external_credential_issuer_id: issuerId,
       contact_type: input.contact_type,
       identifier_type: "membership",
       requirement_group_code: input.requirement_group_code ?? null,
@@ -2291,7 +2294,7 @@ export async function setOrganizationExternalCredentialRequirement(input: {
       validity_rule: "active_on_reference_date",
       enforcement_mode: "blocking",
       is_required: true,
-    },
+    })),
     { onConflict: "organization_id,external_credential_issuer_id,contact_type,identifier_type" },
   );
 

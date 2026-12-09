@@ -8,6 +8,7 @@ export function ExternalMembershipGroups<T>({
   renderItem,
   locale,
   nrhaDetails,
+  optsDetails,
   otherLabel,
 }: {
   items: readonly T[];
@@ -15,6 +16,7 @@ export function ExternalMembershipGroups<T>({
   renderItem: (item: T) => ReactNode;
   locale: Locale;
   nrhaDetails?: ReactNode;
+  optsDetails?: ReactNode;
   otherLabel?: string;
 }) {
   const groups = {
@@ -38,6 +40,7 @@ export function ExternalMembershipGroups<T>({
     <fieldset className="nested-fieldset external-membership-group" key={key}>
       <legend>{group.label}</legend>
       <div className="external-membership-group-content">
+        {key === "opts" ? optsDetails : null}
         {group.items.map((item) => <Fragment key={getIssuer(item).id}>{renderItem(item)}</Fragment>)}
         {key === "nrha" ? nrhaDetails : null}
       </div>

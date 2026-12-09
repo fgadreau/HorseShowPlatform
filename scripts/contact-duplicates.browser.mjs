@@ -56,13 +56,22 @@ try{
   await expect(groups.nth(0).getByRole('button',{name:/NRHA/})).toHaveCount(1);
   await expect(groups.nth(1).getByRole('textbox')).toHaveCount(2);
   await expect(groups.nth(1).getByLabel('Cheval Québec #')).toHaveValue(scenario==='memberships-edit'?'CQ-123':'');
+  const submit=page.getByRole('button',{name:locale==='fr'?'Créer le contact':'Save changes',exact:true});
+  await groups.nth(1).getByLabel('Cheval Québec #').fill('');
   await groups.nth(0).getByRole('textbox').fill('123456');
+  await expect(submit).toBeDisabled();
   await groups.nth(1).getByLabel('Cheval Québec #').fill('CQ-456');
-  await page.getByRole('button',{name:locale==='fr'?'Créer le contact':'Save changes',exact:true}).click();
+  await expect(submit).toBeEnabled();
+  if(scenario==='memberships-edit'){
+   await groups.nth(1).getByLabel('Newfoundland and Labrador Equestrian Association #').fill('NL-789');
+   await expect(submit).toBeEnabled();
+  }
+  await submit.click();
   await expect.poll(()=>page.evaluate(()=>window.creations.length)).toBe(1);
   const memberships=await page.evaluate(()=>window.creations[0].external_memberships);
   assert(memberships.some(row=>row.external_credential_issuer_id==='nrha'&&row.identifier_value==='123456'));
   assert(memberships.some(row=>row.external_credential_issuer_id==='cq'&&row.identifier_value==='CQ-456'));
+  assert.equal(memberships.find(row=>row.external_credential_issuer_id==='nl').identifier_value,scenario==='memberships-edit'?'NL-789':'');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  }
  assert.deepEqual(errors,[]);console.log('PASS: name-only contact choices and selection, no role/type controls, edit preserves stored type; duplicate review and reuse; FR/EN mobile, external traffic blocked.');

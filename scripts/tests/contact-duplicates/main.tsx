@@ -21,20 +21,26 @@ const membershipIssuers = [
   {id: 'nrha', code: 'NRHA', name: 'National Reining Horse Association', is_active: true},
   {...officialPartner, id: 'nl', code: 'NLEA', name: 'Newfoundland and Labrador Equestrian Association'},
 ];
+const membershipRequirements = ['cq', 'nl'].map((issuerId) => ({
+  contact_type: 'rider', external_credential_issuer_id: issuerId,
+  identifier_type: 'membership', requirement_group_code: 'opts', match_rule: 'at_least_one', is_required: true,
+}));
 
 function MembershipFixture() {
   return <main style={{maxWidth:900,margin:'0 auto',padding:12}}>
     {scenario === 'memberships-edit' ? (
       <ContactEditForm
-        contact={initial[0]}
+        contact={{...initial[0],type:'rider'}}
         contactExternalIdentifiers={[{contact_id: initial[0].id, external_credential_issuer_id: 'cq', identifier_value: 'CQ-123'}]}
         externalCredentialIssuers={membershipIssuers}
+        membershipRequirements={membershipRequirements}
         locale={locale}
         onCancel={() => {}}
         onUpdateContact={async (_id, input) => { window.creations.push(input); }}
       />
     ) : (
       <ContactForm organization={organization} locale={locale} externalCredentialIssuers={membershipIssuers}
+        defaultType="rider" membershipRequirements={membershipRequirements}
         onCreateContact={async (input) => { window.creations.push(input); }} />
     )}
   </main>;

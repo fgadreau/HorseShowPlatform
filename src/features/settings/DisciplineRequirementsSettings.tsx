@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { NoticeBanner } from "../../components/ui";
 import { ExternalMembershipGroups } from "../../components/ExternalMembershipGroups";
 import { errorMessage } from "../../lib/display";
-import { isExternalMembershipIssuer } from "../../lib/externalMembershipIssuers";
+import { isExternalMembershipIssuer, isOfficialOptsIssuer, membershipRequirementGroupKey, riderOptsScopeGroup } from "../../lib/externalMembershipIssuers";
 import {
   configureOrganizationDiscipline,
   createEligibilityRequirement,
@@ -160,10 +160,12 @@ export function DisciplineRequirementsSettings({ context, organization, onRefres
             getIssuer={(issuer) => issuer}
             locale="fr"
             otherLabel="Autres organismes"
+            optsDetails={<span className="input-help">Une seule adhésion valide parmi les OPTS cochées suffit.</span>}
             renderItem={(issuer) => {
+              const opts = isOfficialOptsIssuer(issuer);
               const template: RequirementTemplate = issuer.issuer_type === "breed_registry"
                 ? { requirement_type: "horse_registration", subject_type: "horse", external_credential_issuer_id: issuer.id, credential_product_id: null, credential_type: "registration", requirement_group_code: null, match_rule: "all", label: `Enregistrement du cheval — ${issuer.name}` }
-                : { requirement_type: "external_contact_credential", subject_type: "rider", external_credential_issuer_id: issuer.id, credential_product_id: null, credential_type: "membership", requirement_group_code: null, match_rule: "all", label: `Adhésion du cavalier — ${issuer.name}` };
+                : { requirement_type: "external_contact_credential", subject_type: "rider", external_credential_issuer_id: issuer.id, credential_product_id: null, credential_type: "membership", requirement_group_code: opts ? riderOptsScopeGroup(selectedDirectory.id) : null, match_rule: opts ? "at_least_one" : "all", label: `Adhésion du cavalier — ${issuer.name}` };
               return <label className="check-row"><input checked={activeRequirementKeys.has(requirementKey(template))} disabled={Boolean(busyKey)} type="checkbox" onChange={(event) => void toggleRequirement(template, event.target.checked)} /><span>{template.label}</span></label>;
             }}
           />
@@ -191,5 +193,5 @@ export function DisciplineRequirementsSettings({ context, organization, onRefres
 type RequirementTemplate = Pick<EligibilityRequirement, "requirement_type" | "subject_type" | "external_credential_issuer_id" | "credential_product_id" | "credential_type" | "requirement_group_code" | "match_rule" | "label">;
 
 function requirementKey(requirement: RequirementTemplate) {
-  return [requirement.requirement_type, requirement.subject_type, requirement.external_credential_issuer_id ?? "", requirement.credential_product_id ?? "", requirement.requirement_group_code ?? ""].join(":");
+  return [requirement.requirement_type, requirement.subject_type, requirement.external_credential_issuer_id ?? "", requirement.credential_product_id ?? "", membershipRequirementGroupKey(requirement.requirement_group_code)].join(":");
 }

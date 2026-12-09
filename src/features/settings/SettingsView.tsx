@@ -9,7 +9,7 @@ import { EmptyState, ViewIntro } from "../../components/ui";
 import { ExternalMembershipGroups } from "../../components/ExternalMembershipGroups";
 import { canadianProvinceOptions, countryOptions, currencyOptions, taxPresetById, taxPresetForLocation, taxPresetIdForValues, taxPresetsForLocation, type TaxPreset } from "../../lib/billingSettings";
 import { errorMessage, formatCurrency, formatDate, numericValue } from "../../lib/display";
-import { isExternalMembershipIssuer } from "../../lib/externalMembershipIssuers";
+import { isExternalMembershipIssuer, isOfficialOptsIssuer } from "../../lib/externalMembershipIssuers";
 import type { Locale } from "../../lib/i18n";
 import type { AppContext } from "../../services/supabaseServices";
 import { createOrganizationMembershipType, createOrganizationProduct, setOrganizationExternalCredentialRequirement, setOrganizationHealthPolicy, updateOrganizationHealthSettings, updateOrganizationMembershipType, updateOrganizationProduct } from "../../services/supabaseServices";
@@ -237,6 +237,7 @@ function SettingsView({
   products: OrganizationProduct[];
 }) {
   const [busyRequirementId, setBusyRequirementId] = useState("");
+  const [membershipRequirementError, setMembershipRequirementError] = useState("");
   const [billingBusy, setBillingBusy] = useState(false);
   const [billingForm, setBillingForm] = useState<OrganizationBillingFormState>(() => organizationBillingFormState(organization));
   const [membershipBusyId, setMembershipBusyId] = useState("");
@@ -251,12 +252,14 @@ function SettingsView({
   const selectedTaxPresetId = availableTaxPresets.some((preset) => preset.id === billingForm.taxPresetId) ? billingForm.taxPresetId : "manual";
   const riderRequirementIds = new Set(
     membershipRequirements
-      .filter((requirement) => requirement.contact_type === "rider" && requirement.is_required)
+      .filter((requirement) => requirement.contact_type === "rider" && requirement.identifier_type === "membership" && requirement.is_required)
       .map((requirement) => requirement.external_credential_issuer_id),
   );
   const membershipIssuers = externalCredentialIssuers.filter((issuer) =>
     isExternalMembershipIssuer(issuer) || riderRequirementIds.has(issuer.id),
   );
+  const officialOpts = membershipIssuers.filter((issuer) => issuer.is_active && isOfficialOptsIssuer(issuer));
+  const selectedOptsIds = officialOpts.filter((issuer) => riderRequirementIds.has(issuer.id)).map((issuer) => issuer.id);
   const sortedMembershipTypes = [...membershipTypes].sort((left, right) => {
     if (left.season_year !== right.season_year) {
       return right.season_year - left.season_year;
@@ -431,6 +434,7 @@ function SettingsView({
     }
 
     setBusyRequirementId(externalCredentialIssuer.id);
+    setMembershipRequirementError("");
 
     try {
       await onSetExternalMembershipRequirement({
@@ -441,6 +445,28 @@ function SettingsView({
         match_rule: externalCredentialIssuer.issuer_type === "provincial_territorial_sport_organization" ? "at_least_one" : "all",
         is_required: isRequired,
       });
+    } catch (error) {
+      setMembershipRequirementError(errorMessage(error));
+    } finally {
+      setBusyRequirementId("");
+    }
+  }
+
+  async function toggleRiderOpts(enabled: boolean) {
+    if (!organization) return;
+    setBusyRequirementId("opts");
+    setMembershipRequirementError("");
+    try {
+      await onSetExternalMembershipRequirement({
+        organization_id: organization.id,
+        external_credential_issuer_ids: enabled ? officialOpts.map((issuer) => issuer.id) : selectedOptsIds,
+        contact_type: "rider",
+        requirement_group_code: "opts",
+        match_rule: "at_least_one",
+        is_required: enabled,
+      });
+    } catch (error) {
+      setMembershipRequirementError(errorMessage(error));
     } finally {
       setBusyRequirementId("");
     }
@@ -892,17 +918,25 @@ function SettingsView({
         description={uiText(locale, "Exigences appliquées aux fiches de cavalier de cette association.", "Requirements applied to rider records for this association.")}
       >
         <div className="requirement-list">
+          {membershipRequirementError ? <p role="alert">{membershipRequirementError}</p> : null}
           <ExternalMembershipGroups
             items={membershipIssuers}
             getIssuer={(issuer) => issuer}
             locale={locale}
+            optsDetails={officialOpts.length ? <>
+              <label className="check-row">
+                <input type="checkbox" checked={selectedOptsIds.length > 0} disabled={!organization || Boolean(busyRequirementId)} onChange={(event) => void toggleRiderOpts(event.target.checked)} />
+                <span>{uiText(locale, "Exiger au moins une adhésion OPTS par cavalier", "Require at least one PTSO membership per rider")}</span>
+              </label>
+              <span className="input-help">{uiText(locale, "Une seule adhésion valide parmi les OPTS cochées suffit. Le cavalier peut en déclarer plusieurs.", "One valid membership from any checked PTSO is enough. Riders may record more than one.")}</span>
+            </> : null}
             renderItem={(externalCredentialIssuer) => {
               const checked = riderRequirementIds.has(externalCredentialIssuer.id);
               return (
                 <label className="requirement-row">
                   <input
                     checked={checked}
-                    disabled={!organization || busyRequirementId === externalCredentialIssuer.id}
+                    disabled={!organization || Boolean(busyRequirementId)}
                     type="checkbox"
                     onChange={(event) => void handleRequirementToggle(externalCredentialIssuer, event.target.checked)}
                   />

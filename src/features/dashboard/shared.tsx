@@ -53,14 +53,23 @@ export function buildExternalMembershipFields(
   requirements: OrganizationExternalCredentialRequirement[],
   existingMemberships: ContactExternalIdentifier[] = [],
 ) {
-  const requiredOrganizationIds = new Set(
-    requirements
-      .filter((requirement) => requirement.is_required && requirement.contact_type === contactType)
-      .map((requirement) => requirement.external_credential_issuer_id),
-  );
+  const requiredOrganizationIds = new Set<string>();
+  const alternativeGroupsByIssuer = new Map<string, string[]>();
+  for (const requirement of requirements) {
+    if (!requirement.is_required || requirement.contact_type !== contactType || requirement.identifier_type !== "membership") continue;
+    const issuerId = requirement.external_credential_issuer_id;
+    if (requirement.match_rule === "at_least_one" && requirement.requirement_group_code) {
+      const groups = alternativeGroupsByIssuer.get(issuerId) ?? [];
+      groups.push(requirement.requirement_group_code);
+      alternativeGroupsByIssuer.set(issuerId, groups);
+    } else {
+      requiredOrganizationIds.add(issuerId);
+    }
+  }
   const existingOrganizationIds = new Set(existingMemberships.map((membership) => membership.external_credential_issuer_id));
   const visibleOrganizations = externalCredentialIssuers.filter((issuer) =>
-    isExternalMembershipIssuer(issuer) || requiredOrganizationIds.has(issuer.id) || existingOrganizationIds.has(issuer.id),
+    isExternalMembershipIssuer(issuer) || requiredOrganizationIds.has(issuer.id) ||
+    alternativeGroupsByIssuer.has(issuer.id) || existingOrganizationIds.has(issuer.id),
   ).sort((a, b) => {
     const aPinned = requiredOrganizationIds.has(a.id) || existingOrganizationIds.has(a.id);
     const bPinned = requiredOrganizationIds.has(b.id) || existingOrganizationIds.has(b.id);
@@ -75,7 +84,23 @@ export function buildExternalMembershipFields(
   return visibleOrganizations.map((organization) => ({
     organization,
     required: requiredOrganizationIds.has(organization.id),
+    alternativeGroups: alternativeGroupsByIssuer.get(organization.id) ?? [],
   }));
+}
+
+export function hasMissingExternalMembershipNumber(
+  fields: ReturnType<typeof buildExternalMembershipFields>,
+  numbers: Record<string, string>,
+) {
+  const alternativeGroups = new Map<string, boolean>();
+  for (const field of fields) {
+    const present = Boolean(numbers[field.organization.id]?.trim());
+    if (field.required && !present) return true;
+    for (const group of field.alternativeGroups) {
+      alternativeGroups.set(group, Boolean(alternativeGroups.get(group)) || present);
+    }
+  }
+  return [...alternativeGroups.values()].some((present) => !present);
 }
 
 export function horseReferenceTypeForOrganization(organization: ExternalCredentialIssuer): HorseExternalIdentifier["identifier_type"] {

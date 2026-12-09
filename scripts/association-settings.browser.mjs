@@ -94,7 +94,9 @@ try {
     const credentialGroups=page.locator('[data-settings-card="credentials"] .external-membership-group');
     await expect(credentialGroups.locator('legend')).toHaveText(['NRHA',fr?'OPTS':'PTSOs']);
     await expect(credentialGroups.nth(0).getByRole('checkbox')).toHaveCount(1);
-    await expect(credentialGroups.nth(1).getByRole('checkbox')).toHaveCount(2);
+    await expect(credentialGroups.nth(1).getByRole('checkbox')).toHaveCount(3);
+    const optsToggle=credentialGroups.nth(1).getByRole('checkbox',{name:fr?'Exiger au moins une adhésion OPTS par cavalier':'Require at least one PTSO membership per rider',exact:true});
+    await expect(optsToggle).not.toBeChecked();
     const catalogs=await page.evaluate(()=>[window.membershipOptions,window.existingMembershipOptions,window.horseOptions]);
     assert.deepEqual(catalogs,[
       ['CHEVAL_QUEBEC','EQUINE_ASSOCIATION_OF_YUKON','NRHA'],
@@ -122,6 +124,13 @@ try {
     await page.getByRole('button',{name:fr?'Créer la carte':'Create membership',exact:true}).click();
     await expect.poll(()=>page.evaluate(()=>window.calls.length)).toBe(3);
     const card=await page.evaluate(()=>window.calls[2]);assert.equal(card.kind,'createMembership');assert.equal(card.args[0].is_active,true);assert.equal(card.args[0].is_public,false);assert.equal(card.args[0].price,0);
+    await page.getByRole('button',{name:fr?'Tout voir 11':'View all 11',exact:true}).click();
+    await selector.selectOption('credentials');
+    await optsToggle.click();
+    await expect.poll(()=>page.evaluate(()=>window.calls.length)).toBe(4);
+    const opts=await page.evaluate(()=>window.calls[3]);
+    assert.equal(opts.kind,'requirement');
+    assert.deepEqual(opts.args[0],{organization_id:'org',external_credential_issuer_ids:['cq','yukon'],contact_type:'rider',requirement_group_code:'opts',match_rule:'at_least_one',is_required:true});
   }
   assert.deepEqual(errors,[]);console.log('PASS: settings grouping and order, direct selector, collapsible cards, retained drafts, existing save payloads, lazy loads, FR/EN and mobile');
 } finally {await browser?.close();await server.close();}

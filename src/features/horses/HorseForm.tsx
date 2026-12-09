@@ -12,7 +12,7 @@ import type { Locale } from "../../lib/i18n";
 import { createContact, createHorse, createUploadedHorseHealthDocument, verifyGvlCogginsDocument, verifyNrhaHorse } from "../../services/supabaseServices";
 import type { ContactIdentityCandidate, HorseIdentityCandidate, NrhaHorseLookupVerification, NrhaHorseRecord } from "../../services/supabaseServices";
 import type { Contact, ContactExternalIdentifier, ContactRole, ExternalCredentialIssuer, Horse, HorseContact, HorseExternalIdentifier, HorseHealthDocument, Organization, OrganizationExternalCredentialRequirement } from "../../types/domain";
-import { uiText, birthYearFromDateValue, buildHorseExternalIdentifierFields, buildExternalMembershipFields, horseReferenceTypeForOrganization, horseExternalReferenceLabel, resolveGvlCogginsUrl, healthDocumentTypeLabel, isVaccineHealthDocument, healthReviewNote, todayDateValue, InlineHealthMessage, horseHealthResultMessage } from "../dashboard/shared";
+import { uiText, birthYearFromDateValue, buildHorseExternalIdentifierFields, buildExternalMembershipFields, hasMissingExternalMembershipNumber, horseReferenceTypeForOrganization, horseExternalReferenceLabel, resolveGvlCogginsUrl, healthDocumentTypeLabel, isVaccineHealthDocument, healthReviewNote, todayDateValue, InlineHealthMessage, horseHealthResultMessage } from "../dashboard/shared";
 import { compareNrhaHorseIdentity, formatImportedSex, integerFromReference, mapNrhaSex, normalizeNrhaDate, nrhaHorseDataImportRows, nrhaHorseImportDecisionPayload, nrhaHorseMismatchMessage, nrhaOfficialHorseValues, verificationPayload, type NrhaHorseDataImportRow, type NrhaHorseVerificationState } from "./nrhaHorseValidation";
 import { HorseIdentityCandidateReview } from "../people/IdentityCandidateReview";
 
@@ -148,7 +148,7 @@ function HorseForm({
         (importOwnerMode === "new" &&
           importOwnerFirstName.trim() &&
           importOwnerLastName.trim() &&
-          !importOwnerExternalMembershipFields.some((field) => field.required && !importOwnerMembershipNumbers[field.organization.id]?.trim()))),
+          !hasMissingExternalMembershipNumber(importOwnerExternalMembershipFields, importOwnerMembershipNumbers))),
   );
   const canCreateHorse = creationMode === "manual" ? Boolean(organization && selectedOwnerId) : canCreateImportedHorse;
   const activeNrhaHorseOfficialValues = nrhaHorseLookup
@@ -420,7 +420,7 @@ function HorseForm({
       return;
     }
 
-    if (importOwnerMode === "new" && importOwnerExternalMembershipFields.some((field) => field.required && !importOwnerMembershipNumbers[field.organization.id]?.trim())) {
+    if (importOwnerMode === "new" && hasMissingExternalMembershipNumber(importOwnerExternalMembershipFields, importOwnerMembershipNumbers)) {
       setNrhaImportMessage({
         tone: "error",
         message: uiText(locale, "Complète les numéros de membre obligatoires du propriétaire.", "Complete the owner's required membership numbers."),
