@@ -91,6 +91,10 @@ try {
     await selector.selectOption('credentials');
     const credentialChoices=page.locator('[data-settings-card="credentials"] .requirement-row');
     await expect(credentialChoices.locator('strong')).toHaveText(['NRHA','CHEVAL_QUEBEC','EQUINE_ASSOCIATION_OF_YUKON']);
+    const credentialGroups=page.locator('[data-settings-card="credentials"] .external-membership-group');
+    await expect(credentialGroups.locator('legend')).toHaveText(['NRHA',fr?'OPTS':'PTSOs']);
+    await expect(credentialGroups.nth(0).getByRole('checkbox')).toHaveCount(1);
+    await expect(credentialGroups.nth(1).getByRole('checkbox')).toHaveCount(2);
     const catalogs=await page.evaluate(()=>[window.membershipOptions,window.existingMembershipOptions,window.horseOptions]);
     assert.deepEqual(catalogs,[
       ['CHEVAL_QUEBEC','EQUINE_ASSOCIATION_OF_YUKON','NRHA'],

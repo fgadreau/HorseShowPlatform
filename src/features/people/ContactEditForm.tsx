@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { Plus, ShieldCheck } from "lucide-react";
+import { ExternalMembershipGroups } from "../../components/ExternalMembershipGroups";
 import { FormActions } from "../../components/ui";
 import { contactLabel, errorMessage } from "../../lib/display";
 import { defaultAcceptedExternalImportKeys } from "../../lib/externalImportProposal";
@@ -501,41 +502,48 @@ function ContactEditForm({
               <strong>{uiText(locale, "Numéros de membre externes", "External membership numbers")}</strong>
               <span>{uiText(locale, "Une validation NRHA existante est conservée seulement si les données protégées restent identiques.", "An existing NRHA validation is kept only if protected details remain identical.")}</span>
             </div>
-            {externalMembershipFields.map((field) => {
-              const issuerProducts = externalCredentialProducts.filter((product) => product.external_credential_issuer_id === field.organization.id && product.is_active);
-              return <div className="stack compact-stack nested-fieldset" key={field.organization.id}>
-              <label>{field.organization.code} #
-                <input
-                  required={field.required}
-                  value={membershipNumbers[field.organization.id] ?? ""}
-                  onChange={(event) => {
-                    setMembershipNumbers((current) => ({
-                      ...current,
-                      [field.organization.id]: event.target.value,
-                    }));
-
-                    if (field.organization.code.toUpperCase() === "NRHA") {
-                      clearNrhaMemberValidation();
-                    }
-                  }}
-                />
-                {field.organization.code.toUpperCase() === "NRHA" ? (
-                  <div className="row-actions">
-                    <button className="ghost-button" disabled={busy || nrhaMemberBusy || !membershipNumbers[field.organization.id]?.trim()} type="button" onClick={handleVerifyNrhaMember}>
-                      <ShieldCheck size={18} />
-                      {nrhaMemberBusy ? uiText(locale, "Validation...", "Validating...") : uiText(locale, "Valider NRHA", "Validate NRHA")}
-                    </button>
-                  </div>
+            <ExternalMembershipGroups
+              items={externalMembershipFields}
+              getIssuer={(field) => field.organization}
+              locale={locale}
+              nrhaDetails={<>
+                <InlineHealthMessage value={displayedNrhaMemberMessage} />
+                {nrhaMemberRows.length ? (
+                  <NrhaMemberDataPanel rows={nrhaMemberRows} locale={locale} onApply={handleApplyNrhaMemberData} />
                 ) : null}
-              </label>
-              {issuerProducts.length ? <label>{uiText(locale, "Type de carte ou produit", "Membership or product type")}<select value={membershipProductIds[field.organization.id] ?? ""} onChange={(event) => setMembershipProductIds((current) => ({ ...current, [field.organization.id]: event.target.value }))}><option value="">Non précisé</option>{issuerProducts.map((product) => <option key={product.id} value={product.id}>{product.name}{product.includes_liability_insurance ? ` — ${uiText(locale, "assurance incluse", "insurance included")}` : ""}</option>)}</select></label> : null}
-              {allowCredentialReview ? <div className="form-grid"><label>{uiText(locale, "Statut", "Status")}<select value={membershipStatuses[field.organization.id] ?? "pending"} onChange={(event) => setMembershipStatuses((current) => ({ ...current, [field.organization.id]: event.target.value as ContactExternalIdentifier["status"] }))}><option value="pending">À vérifier</option><option value="active">Active</option><option value="expired">Expirée</option><option value="inactive">Inactive</option><option value="revoked">Révoquée</option></select></label><label>{uiText(locale, "Expiration", "Expiry")}<input type="date" value={membershipExpiries[field.organization.id] ?? ""} onChange={(event) => setMembershipExpiries((current) => ({ ...current, [field.organization.id]: event.target.value }))} /></label></div> : null}
-              </div>;
-            })}
-            <InlineHealthMessage value={displayedNrhaMemberMessage} />
-            {nrhaMemberRows.length ? (
-              <NrhaMemberDataPanel rows={nrhaMemberRows} locale={locale} onApply={handleApplyNrhaMemberData} />
-            ) : null}
+              </>}
+              renderItem={(field) => {
+                const issuerProducts = externalCredentialProducts.filter((product) => product.external_credential_issuer_id === field.organization.id && product.is_active);
+                return <div className="stack compact-stack external-membership-entry">
+                  <label>{field.organization.issuer_type === "provincial_territorial_sport_organization" ? field.organization.name : field.organization.code} #
+                    <input
+                      required={field.required}
+                      value={membershipNumbers[field.organization.id] ?? ""}
+                      onChange={(event) => {
+                        setMembershipNumbers((current) => ({
+                          ...current,
+                          [field.organization.id]: event.target.value,
+                        }));
+
+                        if (field.organization.code.toUpperCase() === "NRHA") {
+                          clearNrhaMemberValidation();
+                        }
+                      }}
+                    />
+                    {field.organization.code.toUpperCase() === "NRHA" ? (
+                      <div className="row-actions">
+                        <button className="ghost-button" disabled={busy || nrhaMemberBusy || !membershipNumbers[field.organization.id]?.trim()} type="button" onClick={handleVerifyNrhaMember}>
+                          <ShieldCheck size={18} />
+                          {nrhaMemberBusy ? uiText(locale, "Validation...", "Validating...") : uiText(locale, "Valider NRHA", "Validate NRHA")}
+                        </button>
+                      </div>
+                    ) : null}
+                  </label>
+                  {issuerProducts.length ? <label>{uiText(locale, "Type de carte ou produit", "Membership or product type")}<select value={membershipProductIds[field.organization.id] ?? ""} onChange={(event) => setMembershipProductIds((current) => ({ ...current, [field.organization.id]: event.target.value }))}><option value="">Non précisé</option>{issuerProducts.map((product) => <option key={product.id} value={product.id}>{product.name}{product.includes_liability_insurance ? ` — ${uiText(locale, "assurance incluse", "insurance included")}` : ""}</option>)}</select></label> : null}
+                  {allowCredentialReview ? <div className="form-grid"><label>{uiText(locale, "Statut", "Status")}<select value={membershipStatuses[field.organization.id] ?? "pending"} onChange={(event) => setMembershipStatuses((current) => ({ ...current, [field.organization.id]: event.target.value as ContactExternalIdentifier["status"] }))}><option value="pending">À vérifier</option><option value="active">Active</option><option value="expired">Expirée</option><option value="inactive">Inactive</option><option value="revoked">Révoquée</option></select></label><label>{uiText(locale, "Expiration", "Expiry")}<input type="date" value={membershipExpiries[field.organization.id] ?? ""} onChange={(event) => setMembershipExpiries((current) => ({ ...current, [field.organization.id]: event.target.value }))} /></label></div> : null}
+                </div>;
+              }}
+            />
           </div>
         ) : null}
         <InlineHealthMessage value={saveMessage} />

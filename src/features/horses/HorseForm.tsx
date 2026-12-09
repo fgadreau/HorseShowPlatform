@@ -4,6 +4,7 @@ import { requireSupabase } from "../../lib/supabase";
 import type { FormEvent } from "react";
 import { CheckCircle2, Plus, Search, ShieldCheck } from "lucide-react";
 import { ExternalImportDataPanel } from "../../components/ExternalImportDataPanel";
+import { ExternalMembershipGroups } from "../../components/ExternalMembershipGroups";
 import { ContactPicker, SearchSelect } from "../../components/ui";
 import { contactLabel, errorMessage, findById, formatDate, horseLabel, numericValue } from "../../lib/display";
 import { normalizeGvlUrl } from "../../lib/gvlUrl";
@@ -1240,9 +1241,13 @@ function HorseForm({
                             <strong>{uiText(locale, "Numéros de membre externes", "External membership numbers")}</strong>
                             <span>{uiText(locale, "Les numéros connus de NRHA sont préremplis quand disponibles.", "Known NRHA numbers are prefilled when available.")}</span>
                           </div>
-                          {importOwnerExternalMembershipFields.map((field) => (
-                            <label key={field.organization.id}>
-                              {field.organization.code} #
+                          <ExternalMembershipGroups
+                            items={importOwnerExternalMembershipFields}
+                            getIssuer={(field) => field.organization}
+                            locale={locale}
+                            renderItem={(field) => (
+                            <label className="external-membership-entry">
+                              {field.organization.issuer_type === "provincial_territorial_sport_organization" ? field.organization.name : field.organization.code} #
                               <input
                                 disabled={!organization || busy}
                                 required={field.required}
@@ -1255,7 +1260,8 @@ function HorseForm({
                                 }
                               />
                             </label>
-                          ))}
+                            )}
+                          />
                         </div>
                       ) : null}
                     </>

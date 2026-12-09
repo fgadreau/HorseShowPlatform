@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { NoticeBanner } from "../../components/ui";
+import { ExternalMembershipGroups } from "../../components/ExternalMembershipGroups";
 import { errorMessage } from "../../lib/display";
 import { isExternalMembershipIssuer } from "../../lib/externalMembershipIssuers";
 import {
@@ -154,12 +155,18 @@ export function DisciplineRequirementsSettings({ context, organization, onRefres
 
         <fieldset className="stack nested-fieldset">
           <legend>Adhésions et enregistrements exigés par défaut</legend>
-          {availableIssuers.map((issuer) => {
-            const template: RequirementTemplate = issuer.issuer_type === "breed_registry"
-              ? { requirement_type: "horse_registration", subject_type: "horse", external_credential_issuer_id: issuer.id, credential_product_id: null, credential_type: "registration", requirement_group_code: null, match_rule: "all", label: `Enregistrement du cheval — ${issuer.name}` }
-              : { requirement_type: "external_contact_credential", subject_type: "rider", external_credential_issuer_id: issuer.id, credential_product_id: null, credential_type: "membership", requirement_group_code: null, match_rule: "all", label: `Adhésion du cavalier — ${issuer.name}` };
-            return <label className="check-row" key={issuer.id}><input checked={activeRequirementKeys.has(requirementKey(template))} disabled={Boolean(busyKey)} type="checkbox" onChange={(event) => void toggleRequirement(template, event.target.checked)} /><span>{template.label}</span></label>;
-          })}
+          <ExternalMembershipGroups
+            items={availableIssuers}
+            getIssuer={(issuer) => issuer}
+            locale="fr"
+            otherLabel="Autres organismes"
+            renderItem={(issuer) => {
+              const template: RequirementTemplate = issuer.issuer_type === "breed_registry"
+                ? { requirement_type: "horse_registration", subject_type: "horse", external_credential_issuer_id: issuer.id, credential_product_id: null, credential_type: "registration", requirement_group_code: null, match_rule: "all", label: `Enregistrement du cheval — ${issuer.name}` }
+                : { requirement_type: "external_contact_credential", subject_type: "rider", external_credential_issuer_id: issuer.id, credential_product_id: null, credential_type: "membership", requirement_group_code: null, match_rule: "all", label: `Adhésion du cavalier — ${issuer.name}` };
+              return <label className="check-row"><input checked={activeRequirementKeys.has(requirementKey(template))} disabled={Boolean(busyKey)} type="checkbox" onChange={(event) => void toggleRequirement(template, event.target.checked)} /><span>{template.label}</span></label>;
+            }}
+          />
           {!availableIssuers.length ? <span className="muted-line">Aucun organisme émetteur compatible configuré pour cette discipline.</span> : null}
         </fieldset>
 

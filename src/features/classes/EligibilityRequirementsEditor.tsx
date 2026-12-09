@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { NoticeBanner } from "../../components/ui";
+import { ExternalMembershipGroups } from "../../components/ExternalMembershipGroups";
 import { errorMessage } from "../../lib/display";
 import { isExternalMembershipIssuer } from "../../lib/externalMembershipIssuers";
 import { createEligibilityRequirement, updateEligibilityRequirement } from "../../services/supabaseServices";
@@ -92,9 +93,6 @@ export function EligibilityRequirementsEditor({
 
   const templates: RequirementTemplate[] = [
     { requirement_type: "host_membership", subject_type: "rider", external_credential_issuer_id: null, credential_product_id: null, incentive_program_id: null, credential_type: "membership", requirement_group_code: null, match_rule: "all", label: "Carte de membre de l’association pour le cavalier" },
-    ...issuers.map((issuer): RequirementTemplate => issuer.issuer_type === "breed_registry"
-      ? { requirement_type: "horse_registration", subject_type: "horse", external_credential_issuer_id: issuer.id, credential_product_id: null, incentive_program_id: null, credential_type: "registration", requirement_group_code: null, match_rule: "all", label: `Enregistrement du cheval — ${issuer.name}` }
-      : { requirement_type: "external_contact_credential", subject_type: "rider", external_credential_issuer_id: issuer.id, credential_product_id: null, incentive_program_id: null, credential_type: "membership", requirement_group_code: null, match_rule: "all", label: `Adhésion du cavalier — ${issuer.name}` }),
     ...((scopeType === "class" || scopeType === "class_template")
       ? incentivePrograms.filter((program) => program.organization_id === organization.id && program.is_active).map((program): RequirementTemplate => ({
           requirement_type: "program_nomination",
@@ -120,6 +118,18 @@ export function EligibilityRequirementsEditor({
     <fieldset className="stack nested-fieldset">
       <legend>{scopeType === "block" || scopeType === "block_template" ? "Exigences communes à toutes les inscriptions du bloc" : "Exigences supplémentaires de cette classe"}</legend>
       {templates.map((template) => <label className="check-row" key={requirementKey(template)}><input checked={activeKeys.has(requirementKey(template))} disabled={Boolean(busyKey)} type="checkbox" onChange={(event) => void toggle(template, event.target.checked)} /><span>{template.label}</span></label>)}
+      <ExternalMembershipGroups
+        items={issuers}
+        getIssuer={(issuer) => issuer}
+        locale="fr"
+        otherLabel="Autres organismes"
+        renderItem={(issuer) => {
+          const template: RequirementTemplate = issuer.issuer_type === "breed_registry"
+            ? { requirement_type: "horse_registration", subject_type: "horse", external_credential_issuer_id: issuer.id, credential_product_id: null, incentive_program_id: null, credential_type: "registration", requirement_group_code: null, match_rule: "all", label: `Enregistrement du cheval — ${issuer.name}` }
+            : { requirement_type: "external_contact_credential", subject_type: "rider", external_credential_issuer_id: issuer.id, credential_product_id: null, incentive_program_id: null, credential_type: "membership", requirement_group_code: null, match_rule: "all", label: `Adhésion du cavalier — ${issuer.name}` };
+          return <label className="check-row"><input checked={activeKeys.has(requirementKey(template))} disabled={Boolean(busyKey)} type="checkbox" onChange={(event) => void toggle(template, event.target.checked)} /><span>{template.label}</span></label>;
+        }}
+      />
     </fieldset>
     <fieldset className="stack nested-fieldset">
       <legend>Options acceptées pour l’assurance</legend>
