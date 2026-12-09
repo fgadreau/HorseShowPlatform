@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { classLabel, formatCurrency, formatDate, findById, horseLabel, contactLabel } from "../../lib/display";
+import { isExternalMembershipIssuer } from "../../lib/externalMembershipIssuers";
 import { normalizeGvlUrl } from "../../lib/gvlUrl";
 import type { Locale } from "../../lib/i18n";
 import { buildEntryShowReadiness, readinessItemClassName, readinessTone, type ReadinessResult } from "../../lib/readiness";
@@ -58,7 +59,9 @@ export function buildExternalMembershipFields(
       .map((requirement) => requirement.external_credential_issuer_id),
   );
   const existingOrganizationIds = new Set(existingMemberships.map((membership) => membership.external_credential_issuer_id));
-  const visibleOrganizations = [...externalCredentialIssuers].sort((a, b) => {
+  const visibleOrganizations = externalCredentialIssuers.filter((issuer) =>
+    isExternalMembershipIssuer(issuer) || requiredOrganizationIds.has(issuer.id) || existingOrganizationIds.has(issuer.id),
+  ).sort((a, b) => {
     const aPinned = requiredOrganizationIds.has(a.id) || existingOrganizationIds.has(a.id);
     const bPinned = requiredOrganizationIds.has(b.id) || existingOrganizationIds.has(b.id);
 
@@ -86,7 +89,9 @@ export function horseExternalReferenceLabel(organization: ExternalCredentialIssu
 export function buildHorseExternalIdentifierFields(externalCredentialIssuers: ExternalCredentialIssuer[], existingMemberships: HorseExternalIdentifier[] = []) {
   const existingOrganizationIds = new Set(existingMemberships.map((membership) => membership.external_credential_issuer_id));
 
-  return [...externalCredentialIssuers].sort((a, b) => {
+  return externalCredentialIssuers.filter((issuer) =>
+    issuer.issuer_type !== "provincial_territorial_sport_organization" || existingOrganizationIds.has(issuer.id),
+  ).sort((a, b) => {
     const aPinned = existingOrganizationIds.has(a.id);
     const bPinned = existingOrganizationIds.has(b.id);
 
