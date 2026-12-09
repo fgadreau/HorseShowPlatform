@@ -13,6 +13,7 @@ window.team=[{id:'a',profile_id:'me',display_name:'Alex Administrateur',email:'a
 createRoot(document.getElementById('root')).render(React.createElement(AssociationTeamSettings,{organizationId:'org',currentProfileId:'me',canAdminister:!params.has('readonly'),locale:params.get('locale')||'fr',onRefresh:()=>window.refreshes++}));</script></body></html>`;
 const mock = `export async function loadAssociationTeam(){window.calls.push({kind:'load'});return [...window.team];}
 export async function saveAssociationRole(org,email,role,previous){window.calls.push({kind:'save',org,email,role,previous});if(email==='missing@example.test')throw Error('ASSOCIATION_ACCOUNT_NOT_FOUND');if(email==='admin@example.test'&&role!=='admin')throw Error('LAST_ASSOCIATION_ADMIN');const found=window.team.find(m=>m.email===email);if(found)found.role=role;else window.team.push({id:'c',profile_id:'new',display_name:'Taylor',email,role});}
+export async function inviteAssociationMember(org,email,role,locale){window.calls.push({kind:'invite',org,email,role,locale});return {status:'invitation_created',invitation_id:'invite'};}
 export async function removeAssociationMember(org,member){window.calls.push({kind:'remove',org,member});window.team=window.team.filter(m=>m.id!==member.id);}`;
 const server = await createServer({ configFile: false, envDir: false, plugins: [react(), { name: 'team-test', enforce: 'pre', resolveId(source, importer) { if (source === './associationTeamService' && importer?.includes('AssociationTeamSettings')) return '\0team-mock'; }, load(id) { if (id === '\0team-mock') return mock; }, configureServer(server) { server.middlewares.use('/team-test', async (_req, res, next) => { try { res.setHeader('Content-Type', 'text/html'); res.end(await server.transformIndexHtml('/team-test', html)); } catch (error) { next(error); } }); } }], server: { host: '127.0.0.1', port: 5203, strictPort: true } });
 let browser;
@@ -26,11 +27,14 @@ try {
     await page.goto('http://127.0.0.1:5203/team-test?locale='+locale);
     await expect(page.getByText('admin@example.test',{exact:true})).toBeVisible();
     await expect(page.getByRole('button',{name:(fr?'Retirer l’accès de':'Remove access for')+' admin@example.test',exact:true})).toBeDisabled();
-    const email=page.getByLabel(fr?'Courriel du compte':'Account email');
+    const email=page.getByLabel(fr?'Courriel':'Email',{exact:true});
     const role=page.getByLabel(fr?'Rôle dans l’association':'Association role');
     await email.fill('missing@example.test');
     await page.getByRole('button',{name:fr?'Ajouter à l’équipe':'Add to team',exact:true}).click();
     await expect(page.getByRole('alert')).toContainText(fr?'Aucun compte trouvé':'No account found');
+    await page.getByRole('button',{name:fr?'Envoyer une invitation':'Send invitation',exact:true}).click();
+    await expect(page.getByRole('status')).toContainText(fr?'Invitation envoyée':'Invitation sent');
+    assert((await page.evaluate(()=>window.calls)).some(c=>c.kind==='invite'&&c.email==='missing@example.test'&&c.role==='secretary'&&c.locale===locale));
     await email.fill('scribe@example.test'); await role.selectOption('scribe');
     await expect(page.locator('.team-role-description')).toContainText(fr?'Aucun accès gestionnaire':'No management access');
     await page.getByRole('button',{name:fr?'Ajouter à l’équipe':'Add to team',exact:true}).click();
@@ -57,5 +61,5 @@ try {
   await expect(page.getByRole('button')).toHaveCount(0);
   assert.equal((await page.evaluate(()=>window.calls)).length,0);
   assert.deepEqual(errors,[]);
-  console.log('PASS: association team add/edit/remove, explicit confirmation, account errors, shared role labels, last admin, FR/EN, mobile and non-admin access');
+  console.log('PASS: association team add/edit/remove/invite, explicit confirmation, account errors, shared role labels, last admin, FR/EN, mobile and non-admin access');
 } finally { await browser?.close(); await server.close(); }

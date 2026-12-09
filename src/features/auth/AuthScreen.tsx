@@ -84,7 +84,7 @@ export function AuthScreen({
   onLocaleChange: (locale: Locale) => void;
   onNotice: (notice: Notice | null) => void;
 }) {
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup">(() => new URLSearchParams(window.location.search).has("invitation") ? "signup" : "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [firstName, setFirstName] = useState("");
