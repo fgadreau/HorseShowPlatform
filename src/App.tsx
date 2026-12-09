@@ -120,7 +120,10 @@ function HspApp() {
   const [selectedOrganizationId, setSelectedOrganizationId] = useState(()=>financeRoute()?.org??"");
   const [loading, setLoading] = useState(isSupabaseConfigured);
   const [contextLoadError, setContextLoadError] = useState("");
-  const [showAuth, setShowAuth] = useState(() => new URLSearchParams(window.location.search).has("invitation"));
+  const [showAuth, setShowAuth] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.has("invitation") || params.get("oauth") === "google";
+  });
   const [notice, setNotice] = useState<Notice | null>(null);
   const invitationCheck = useRef<{ key: string; pending: Promise<unknown> } | null>(null);
   const t = translations[locale];
@@ -135,14 +138,21 @@ function HspApp() {
   useEffect(() => {
     const url = new URL(window.location.href);
     const hashParams = new URLSearchParams(url.hash.startsWith("#") ? url.hash.slice(1) : "");
+    const returningFromGoogle = url.searchParams.get("oauth") === "google";
     const authError = url.searchParams.get("error_description") || hashParams.get("error_description") || url.searchParams.get("error") || hashParams.get("error");
 
-    if (!authError) {
+    if (!authError && !returningFromGoogle) {
       return;
     }
 
-    setNotice({ tone: "error", message: authError.replace(/\+/g, " ") });
-    window.history.replaceState({}, document.title, `${url.origin}${url.pathname}`);
+    if (authError) {
+      setShowAuth(true);
+      setNotice({ tone: "error", message: returningFromGoogle ? t.auth.googleError : authError.replace(/\+/g, " ") });
+      for (const param of ["error", "error_code", "error_description"]) url.searchParams.delete(param);
+      url.hash = "";
+    }
+    url.searchParams.delete("oauth");
+    window.history.replaceState(window.history.state, document.title, url);
   }, []);
 
   useEffect(() => {
