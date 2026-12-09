@@ -48,6 +48,7 @@ try {
   const variables = ['-v', 'org_id=30000000-0000-0000-0000-000000000001', '-v', 'show_id=40000000-0000-0000-0000-000000000001', '-v', 'staff_uid=10000000-0000-0000-0000-000000000001'];
   sql(readFileSync('supabase/tests/entry_lifecycle.sql', 'utf8'), variables);
   sql(readFileSync('supabase/tests/association_roles.sql', 'utf8'));
+  sql(readFileSync('supabase/tests/rider_opts_requirements.sql', 'utf8'));
   sql(readFileSync('supabase/tests/membership_import.sql', 'utf8'));
   sql(readFileSync('supabase/tests/accounting_exports.sql', 'utf8'));
   sql(readFileSync('supabase/tests/presentation_draw.sql', 'utf8'));

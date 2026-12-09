@@ -984,7 +984,7 @@ export type EntryEligibilityRequirementAssessment = {
     blocking: boolean;
     checks: Array<{
       id: string;
-      scope_type: EligibilityRequirementScope;
+      scope_type: EligibilityRequirementScope | "organization";
       requirement_type: EligibilityRequirementType;
       subject_type: "rider" | "owner" | "horse";
       label: string | null;

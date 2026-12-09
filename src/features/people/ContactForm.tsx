@@ -8,7 +8,7 @@ import type { Locale } from "../../lib/i18n";
 import { createContact, verifyNrhaMember } from "../../services/supabaseServices";
 import type { ContactIdentityCandidate, NrhaMemberLookupVerification } from "../../services/supabaseServices";
 import type { Contact, ContactExternalIdentifier, ExternalCredentialIssuer, ExternalCredentialProduct, Organization, OrganizationExternalCredentialRequirement } from "../../types/domain";
-import { uiText, buildExternalMembershipFields, InlineHealthMessage } from "../dashboard/shared";
+import { uiText, buildExternalMembershipFields, hasMissingExternalMembershipNumber, InlineHealthMessage } from "../dashboard/shared";
 import { compareNrhaMemberIdentity, integerFromMembershipNumber, nrhaMemberDataImportRows, nrhaMemberImportDecisionPayload, nrhaMemberMismatchMessage, nrhaMemberStatus, nrhaMemberVerificationPayload, nrhaOfficialMemberValues, type NrhaMemberDataImportRow, type NrhaMemberLocalValues, type NrhaMemberVerificationState } from "./nrhaMemberValidation";
 import { ContactIdentityCandidateReview } from "./IdentityCandidateReview";
 import { localContactIdentityCandidates, mergeContactIdentityCandidates } from "../../lib/contactDuplicateReview";
@@ -124,12 +124,18 @@ function ContactForm({
         locale,
       )
     : [];
-  const missingRequiredMembership = externalMembershipFields.some((field) => field.required && !membershipNumbers[field.organization.id]?.trim());
-  const canCreateImportedContact = Boolean(organization && nrhaImportResult);
+  const missingRequiredMembership = hasMissingExternalMembershipNumber(externalMembershipFields, membershipNumbers);
+  const importMembershipFields = externalMembershipFields.filter((field) => field.organization.id !== nrhaOrganizationId);
+  const optsInstructions = externalMembershipFields.some((field) => field.alternativeGroups.includes("opts"))
+    ? <span className="input-help">{uiText(locale, "Indiquez au moins un numéro parmi les OPTS acceptées par l’association.", "Enter at least one membership number from a PTSO accepted by the association.")}</span>
+    : null;
+  const canCreateImportedContact = Boolean(organization && nrhaImportResult && nrhaOrganizationId &&
+    !hasMissingExternalMembershipNumber(importMembershipFields, membershipNumbers));
   const canCreateContact = creationMode === "manual" ? Boolean(organization && !missingRequiredMembership) : canCreateImportedContact;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!canCreateContact) return;
 
     if (creationMode === "import") {
       await handleCreateImportedMember();
@@ -407,7 +413,7 @@ function ContactForm({
   }
 
   async function handleCreateImportedMember() {
-    if (!organization || !nrhaImportResult || !nrhaOrganizationId) {
+    if (!organization || !nrhaImportResult || !nrhaOrganizationId || !canCreateImportedContact) {
       return;
     }
 
@@ -712,6 +718,7 @@ function ContactForm({
                   items={externalMembershipFields}
                   getIssuer={(field) => field.organization}
                   locale={locale}
+                  optsDetails={optsInstructions}
                   nrhaDetails={<>
                     <InlineHealthMessage value={nrhaMemberMessage} />
                     {nrhaMemberRows.length ? (
@@ -781,7 +788,29 @@ function ContactForm({
             </div>
             <InlineHealthMessage value={nrhaImportMessage} />
             {nrhaImportResult ? (
-              <NrhaMemberPreview verification={nrhaImportResult.verification} memberNumber={nrhaImportResult.memberNumber} locale={locale} />
+              <>
+                <NrhaMemberPreview verification={nrhaImportResult.verification} memberNumber={nrhaImportResult.memberNumber} locale={locale} />
+                <ExternalMembershipGroups
+                  items={importMembershipFields}
+                  getIssuer={(field) => field.organization}
+                  locale={locale}
+                  optsDetails={optsInstructions}
+                  renderItem={(field) => (
+                    <label>
+                      {field.organization.name} #
+                      <input
+                        disabled={busy}
+                        required={field.required}
+                        value={membershipNumbers[field.organization.id] ?? ""}
+                        onChange={(event) => setMembershipNumbers((current) => ({
+                          ...current,
+                          [field.organization.id]: event.target.value,
+                        }))}
+                      />
+                    </label>
+                  )}
+                />
+              </>
             ) : null}
           </div>
         )}
