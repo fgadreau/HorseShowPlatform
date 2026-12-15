@@ -18,5 +18,7 @@ export function riderOptsScopeGroup(scopeId: string) {
 }
 
 export function membershipRequirementGroupKey(group: string | null) {
-  return group?.startsWith("rider-opts:") ? "rider-opts" : group ?? "";
+  if (group?.startsWith("rider-opts:")) return "rider-opts";
+  if (group?.startsWith("owner-opts:")) return "owner-opts";
+  return group ?? "";
 }

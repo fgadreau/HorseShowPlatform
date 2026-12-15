@@ -93,6 +93,7 @@ export function EligibilityRequirementsEditor({
 
   const templates: RequirementTemplate[] = [
     { requirement_type: "host_membership", subject_type: "rider", external_credential_issuer_id: null, credential_product_id: null, incentive_program_id: null, credential_type: "membership", requirement_group_code: null, match_rule: "all", label: "Carte de membre de l’association pour le cavalier" },
+    { requirement_type: "host_membership", subject_type: "owner", external_credential_issuer_id: null, credential_product_id: null, incentive_program_id: null, credential_type: "membership", requirement_group_code: null, match_rule: "all", label: "Carte de membre de l’association pour le propriétaire du cheval" },
     ...((scopeType === "class" || scopeType === "class_template")
       ? incentivePrograms.filter((program) => program.organization_id === organization.id && program.is_active).map((program): RequirementTemplate => ({
           requirement_type: "program_nomination",
@@ -126,10 +127,13 @@ export function EligibilityRequirementsEditor({
         optsDetails={<span className="input-help">Une seule adhésion valide parmi les OPTS cochées suffit.</span>}
         renderItem={(issuer) => {
           const opts = isOfficialOptsIssuer(issuer);
-          const template: RequirementTemplate = issuer.issuer_type === "breed_registry"
-            ? { requirement_type: "horse_registration", subject_type: "horse", external_credential_issuer_id: issuer.id, credential_product_id: null, incentive_program_id: null, credential_type: "registration", requirement_group_code: null, match_rule: "all", label: `Enregistrement du cheval — ${issuer.name}` }
-            : { requirement_type: "external_contact_credential", subject_type: "rider", external_credential_issuer_id: issuer.id, credential_product_id: null, incentive_program_id: null, credential_type: "membership", requirement_group_code: opts ? riderOptsScopeGroup(scopeId) : null, match_rule: opts ? "at_least_one" : "all", label: `Adhésion du cavalier — ${issuer.name}` };
-          return <label className="check-row"><input checked={activeKeys.has(requirementKey(template))} disabled={Boolean(busyKey)} type="checkbox" onChange={(event) => void toggle(template, event.target.checked)} /><span>{template.label}</span></label>;
+          const membershipTemplates: RequirementTemplate[] = issuer.issuer_type === "breed_registry"
+            ? [{ requirement_type: "horse_registration", subject_type: "horse", external_credential_issuer_id: issuer.id, credential_product_id: null, incentive_program_id: null, credential_type: "registration", requirement_group_code: null, match_rule: "all", label: `Enregistrement du cheval — ${issuer.name}` }]
+            : [
+                { requirement_type: "external_contact_credential", subject_type: "rider", external_credential_issuer_id: issuer.id, credential_product_id: null, incentive_program_id: null, credential_type: "membership", requirement_group_code: opts ? riderOptsScopeGroup(scopeId) : null, match_rule: opts ? "at_least_one" : "all", label: `Adhésion du cavalier — ${issuer.name}` },
+                { requirement_type: "external_contact_credential", subject_type: "owner", external_credential_issuer_id: issuer.id, credential_product_id: null, incentive_program_id: null, credential_type: "membership", requirement_group_code: opts ? `owner-opts:${scopeId}` : null, match_rule: opts ? "at_least_one" : "all", label: `Adhésion du propriétaire du cheval — ${issuer.name}` },
+              ];
+          return <div className="stack">{membershipTemplates.map((template) => <label className="check-row" key={requirementKey(template)}><input checked={activeKeys.has(requirementKey(template))} disabled={Boolean(busyKey)} type="checkbox" onChange={(event) => void toggle(template, event.target.checked)} /><span>{template.label}</span></label>)}</div>;
         }}
       />
     </fieldset>

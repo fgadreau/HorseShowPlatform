@@ -106,6 +106,22 @@ values (
   'Additional class membership'
 );
 
+insert into public.eligibility_requirements (
+  id, organization_id, scope_type, organization_discipline_id, requirement_type, subject_type,
+  external_credential_issuer_id, credential_type, label
+)
+values (
+  '93000000-0000-0000-0000-000000000006',
+  '30000000-0000-0000-0000-000000000001',
+  'organization_discipline',
+  '33000000-0000-0000-0000-000000000001',
+  'external_contact_credential',
+  'owner',
+  '91000000-0000-0000-0000-000000000003',
+  'membership',
+  'Association membership for the horse owner'
+);
+
 do $$
 declare
   assessment jsonb;
@@ -201,10 +217,42 @@ begin
   assessment := public.evaluate_entry_eligibility_requirements(
     '90000000-0000-0000-0000-000000000001', '2026-06-12'
   );
-  if assessment ->> 'status' <> 'compliant' or not (assessment ->> 'can_proceed')::boolean then
-    raise exception 'Expected an insured OPTS membership to satisfy the insurance alternative: %', assessment;
+  if assessment ->> 'status' <> 'non_compliant'
+    or (assessment ->> 'can_proceed')::boolean
+    or not jsonb_path_exists(assessment, '$.groups[*].checks[*] ? (@.subject_type == "owner" && @.passed == false)') then
+    raise exception 'Expected the owner membership to remain independently required: %', assessment;
   end if;
-  raise notice 'ok - an accepted membership product can satisfy rider insurance';
+  raise notice 'ok - rider memberships do not satisfy a horse owner membership requirement';
+end;
+$$;
+
+insert into public.contact_external_identifiers (
+  id, contact_id, external_credential_issuer_id, identifier_type, identifier_value,
+  status, valid_from, expires_on, credential_product_id
+)
+values (
+  '94300000-0000-0000-0000-000000000003',
+  '70000000-0000-0000-0000-000000000001',
+  '91000000-0000-0000-0000-000000000003',
+  'membership',
+  'SANCTION-OWNER-TEST-1',
+  'active',
+  '2026-01-01',
+  '2026-12-31',
+  null
+);
+
+do $$
+declare
+  assessment jsonb;
+begin
+  assessment := public.evaluate_entry_eligibility_requirements(
+    '90000000-0000-0000-0000-000000000001', '2026-06-12'
+  );
+  if assessment ->> 'status' <> 'compliant' or not (assessment ->> 'can_proceed')::boolean then
+    raise exception 'Expected valid rider and owner memberships to satisfy their separate requirements: %', assessment;
+  end if;
+  raise notice 'ok - valid rider and horse owner memberships satisfy separate requirements';
 end;
 $$;
 

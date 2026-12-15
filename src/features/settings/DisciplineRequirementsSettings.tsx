@@ -46,7 +46,8 @@ export function DisciplineRequirementsSettings({ context, organization, onRefres
     ),
   );
   const insuranceProducts = context.externalCredentialProducts.filter((product) => allowedIssuerIds.has(product.external_credential_issuer_id) && product.includes_liability_insurance && product.is_active);
-  const hostRequirement = directoryRequirements.find((requirement) => requirement.requirement_type === "host_membership" && requirement.subject_type === "rider");
+  const riderHostRequirement = directoryRequirements.find((requirement) => requirement.requirement_type === "host_membership" && requirement.subject_type === "rider");
+  const ownerHostRequirement = directoryRequirements.find((requirement) => requirement.requirement_type === "host_membership" && requirement.subject_type === "owner");
 
   const activeRequirementKeys = useMemo(() => new Set(directoryRequirements.filter((requirement) => requirement.is_active && requirement.is_required).map(requirementKey)), [directoryRequirements]);
 
@@ -81,19 +82,34 @@ export function DisciplineRequirementsSettings({ context, organization, onRefres
       discipline_id: disciplineId,
       is_active: true,
       is_default: true,
-      requires_host_membership: requirements.some((requirement) => requirement.organization_discipline_id === directories.find((directory) => directory.discipline_id === disciplineId)?.id && requirement.requirement_type === "host_membership" && requirement.is_active),
+      requires_host_membership: requirements.some((requirement) => requirement.organization_discipline_id === directories.find((directory) => directory.discipline_id === disciplineId)?.id && requirement.requirement_type === "host_membership" && requirement.subject_type === "rider" && requirement.is_active),
     }), "Répertoire par défaut mis à jour.");
   }
 
-  async function toggleHostMembership(enabled: boolean) {
+  async function toggleHostMembership(subjectType: "rider" | "owner", enabled: boolean) {
     if (!selectedDirectory) return;
-    await run("host", () => configureOrganizationDiscipline({
-      organization_id: organization.id,
-      discipline_id: selectedDirectory.discipline_id,
-      is_active: true,
-      is_default: selectedDirectory.is_default,
-      requires_host_membership: enabled,
-    }), "Exigence maison mise à jour.");
+    if (subjectType === "rider") {
+      await run("host:rider", () => configureOrganizationDiscipline({
+        organization_id: organization.id,
+        discipline_id: selectedDirectory.discipline_id,
+        is_active: true,
+        is_default: selectedDirectory.is_default,
+        requires_host_membership: enabled,
+      }), "Exigence maison mise à jour.");
+      return;
+    }
+
+    const template: RequirementTemplate = {
+      requirement_type: "host_membership",
+      subject_type: "owner",
+      external_credential_issuer_id: null,
+      credential_product_id: null,
+      credential_type: "membership",
+      requirement_group_code: null,
+      match_rule: "all",
+      label: `Carte de membre de ${organization.name} pour le propriétaire du cheval`,
+    };
+    await toggleRequirement(template, enabled);
   }
 
   async function toggleRequirement(template: RequirementTemplate, enabled: boolean) {
@@ -144,7 +160,8 @@ export function DisciplineRequirementsSettings({ context, organization, onRefres
       {selectedDirectory ? <div className="stack">
         <fieldset className="stack nested-fieldset">
           <legend>Adhésion maison</legend>
-          <label className="check-row"><input checked={Boolean(hostRequirement?.is_active && hostRequirement.is_required)} disabled={Boolean(busyKey)} type="checkbox" onChange={(event) => void toggleHostMembership(event.target.checked)} /><span>Exiger une carte de membre active de {organization.name} pour le cavalier</span></label>
+          <label className="check-row"><input checked={Boolean(riderHostRequirement?.is_active && riderHostRequirement.is_required)} disabled={Boolean(busyKey)} type="checkbox" onChange={(event) => void toggleHostMembership("rider", event.target.checked)} /><span>Exiger une carte de membre active de {organization.name} pour le cavalier</span></label>
+          <label className="check-row"><input checked={Boolean(ownerHostRequirement?.is_active && ownerHostRequirement.is_required)} disabled={Boolean(busyKey)} type="checkbox" onChange={(event) => void toggleHostMembership("owner", event.target.checked)} /><span>Exiger une carte de membre active de {organization.name} pour le propriétaire du cheval</span></label>
         </fieldset>
 
         <fieldset className="stack nested-fieldset">
@@ -163,10 +180,13 @@ export function DisciplineRequirementsSettings({ context, organization, onRefres
             optsDetails={<span className="input-help">Une seule adhésion valide parmi les OPTS cochées suffit.</span>}
             renderItem={(issuer) => {
               const opts = isOfficialOptsIssuer(issuer);
-              const template: RequirementTemplate = issuer.issuer_type === "breed_registry"
-                ? { requirement_type: "horse_registration", subject_type: "horse", external_credential_issuer_id: issuer.id, credential_product_id: null, credential_type: "registration", requirement_group_code: null, match_rule: "all", label: `Enregistrement du cheval — ${issuer.name}` }
-                : { requirement_type: "external_contact_credential", subject_type: "rider", external_credential_issuer_id: issuer.id, credential_product_id: null, credential_type: "membership", requirement_group_code: opts ? riderOptsScopeGroup(selectedDirectory.id) : null, match_rule: opts ? "at_least_one" : "all", label: `Adhésion du cavalier — ${issuer.name}` };
-              return <label className="check-row"><input checked={activeRequirementKeys.has(requirementKey(template))} disabled={Boolean(busyKey)} type="checkbox" onChange={(event) => void toggleRequirement(template, event.target.checked)} /><span>{template.label}</span></label>;
+              const membershipTemplates: RequirementTemplate[] = issuer.issuer_type === "breed_registry"
+                ? [{ requirement_type: "horse_registration", subject_type: "horse", external_credential_issuer_id: issuer.id, credential_product_id: null, credential_type: "registration", requirement_group_code: null, match_rule: "all", label: `Enregistrement du cheval — ${issuer.name}` }]
+                : [
+                    { requirement_type: "external_contact_credential", subject_type: "rider", external_credential_issuer_id: issuer.id, credential_product_id: null, credential_type: "membership", requirement_group_code: opts ? riderOptsScopeGroup(selectedDirectory.id) : null, match_rule: opts ? "at_least_one" : "all", label: `Adhésion du cavalier — ${issuer.name}` },
+                    { requirement_type: "external_contact_credential", subject_type: "owner", external_credential_issuer_id: issuer.id, credential_product_id: null, credential_type: "membership", requirement_group_code: opts ? `owner-opts:${selectedDirectory.id}` : null, match_rule: opts ? "at_least_one" : "all", label: `Adhésion du propriétaire du cheval — ${issuer.name}` },
+                  ];
+              return <div className="stack">{membershipTemplates.map((template) => <label className="check-row" key={requirementKey(template)}><input checked={activeRequirementKeys.has(requirementKey(template))} disabled={Boolean(busyKey)} type="checkbox" onChange={(event) => void toggleRequirement(template, event.target.checked)} /><span>{template.label}</span></label>)}</div>;
             }}
           />
           {!availableIssuers.length ? <span className="muted-line">Aucun organisme émetteur compatible configuré pour cette discipline.</span> : null}
