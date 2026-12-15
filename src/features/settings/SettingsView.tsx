@@ -255,11 +255,17 @@ function SettingsView({
       .filter((requirement) => requirement.contact_type === "rider" && requirement.identifier_type === "membership" && requirement.is_required)
       .map((requirement) => requirement.external_credential_issuer_id),
   );
+  const ownerRequirementIds = new Set(
+    membershipRequirements
+      .filter((requirement) => requirement.contact_type === "owner" && requirement.identifier_type === "membership" && requirement.is_required)
+      .map((requirement) => requirement.external_credential_issuer_id),
+  );
   const membershipIssuers = externalCredentialIssuers.filter((issuer) =>
-    isExternalMembershipIssuer(issuer) || riderRequirementIds.has(issuer.id),
+    isExternalMembershipIssuer(issuer) || riderRequirementIds.has(issuer.id) || ownerRequirementIds.has(issuer.id),
   );
   const officialOpts = membershipIssuers.filter((issuer) => issuer.is_active && isOfficialOptsIssuer(issuer));
-  const selectedOptsIds = officialOpts.filter((issuer) => riderRequirementIds.has(issuer.id)).map((issuer) => issuer.id);
+  const selectedRiderOptsIds = officialOpts.filter((issuer) => riderRequirementIds.has(issuer.id)).map((issuer) => issuer.id);
+  const selectedOwnerOptsIds = officialOpts.filter((issuer) => ownerRequirementIds.has(issuer.id)).map((issuer) => issuer.id);
   const sortedMembershipTypes = [...membershipTypes].sort((left, right) => {
     if (left.season_year !== right.season_year) {
       return right.season_year - left.season_year;
@@ -428,19 +434,19 @@ function SettingsView({
     }
   }
 
-  async function handleRequirementToggle(externalCredentialIssuer: ExternalCredentialIssuer, isRequired: boolean) {
+  async function handleRequirementToggle(externalCredentialIssuer: ExternalCredentialIssuer, contactType: "rider" | "owner", isRequired: boolean) {
     if (!organization) {
       return;
     }
 
-    setBusyRequirementId(externalCredentialIssuer.id);
+    setBusyRequirementId(`${externalCredentialIssuer.id}:${contactType}`);
     setMembershipRequirementError("");
 
     try {
       await onSetExternalMembershipRequirement({
         organization_id: organization.id,
         external_credential_issuer_id: externalCredentialIssuer.id,
-        contact_type: "rider",
+        contact_type: contactType,
         requirement_group_code: externalCredentialIssuer.issuer_type === "provincial_territorial_sport_organization" ? "opts" : null,
         match_rule: externalCredentialIssuer.issuer_type === "provincial_territorial_sport_organization" ? "at_least_one" : "all",
         is_required: isRequired,
@@ -452,15 +458,16 @@ function SettingsView({
     }
   }
 
-  async function toggleRiderOpts(enabled: boolean) {
+  async function toggleOpts(contactType: "rider" | "owner", enabled: boolean) {
     if (!organization) return;
-    setBusyRequirementId("opts");
+    const selectedOptsIds = contactType === "rider" ? selectedRiderOptsIds : selectedOwnerOptsIds;
+    setBusyRequirementId(`opts:${contactType}`);
     setMembershipRequirementError("");
     try {
       await onSetExternalMembershipRequirement({
         organization_id: organization.id,
         external_credential_issuer_ids: enabled ? officialOpts.map((issuer) => issuer.id) : selectedOptsIds,
-        contact_type: "rider",
+        contact_type: contactType,
         requirement_group_code: "opts",
         match_rule: "at_least_one",
         is_required: enabled,
@@ -915,7 +922,7 @@ function SettingsView({
 
       <SettingsSection
         id="credentials"
-        description={uiText(locale, "Exigences appliquées aux fiches de cavalier de cette association.", "Requirements applied to rider records for this association.")}
+        description={uiText(locale, "Cartes obligatoires pour le cavalier et le propriétaire du cheval lors d’une inscription.", "Memberships required from the rider and horse owner when entering.")}
       >
         <div className="requirement-list">
           {membershipRequirementError ? <p role="alert">{membershipRequirementError}</p> : null}
@@ -925,23 +932,30 @@ function SettingsView({
             locale={locale}
             optsDetails={officialOpts.length ? <>
               <label className="check-row">
-                <input type="checkbox" checked={selectedOptsIds.length > 0} disabled={!organization || Boolean(busyRequirementId)} onChange={(event) => void toggleRiderOpts(event.target.checked)} />
+                <input type="checkbox" checked={selectedRiderOptsIds.length > 0} disabled={!organization || Boolean(busyRequirementId)} onChange={(event) => void toggleOpts("rider", event.target.checked)} />
                 <span>{uiText(locale, "Exiger au moins une adhésion OPTS par cavalier", "Require at least one PTSO membership per rider")}</span>
               </label>
-              <span className="input-help">{uiText(locale, "Une seule adhésion valide parmi les OPTS cochées suffit. Le cavalier peut en déclarer plusieurs.", "One valid membership from any checked PTSO is enough. Riders may record more than one.")}</span>
+              <label className="check-row">
+                <input type="checkbox" checked={selectedOwnerOptsIds.length > 0} disabled={!organization || Boolean(busyRequirementId)} onChange={(event) => void toggleOpts("owner", event.target.checked)} />
+                <span>{uiText(locale, "Exiger au moins une adhésion OPTS par propriétaire", "Require at least one PTSO membership per horse owner")}</span>
+              </label>
+              <span className="input-help">{uiText(locale, "Une seule adhésion valide parmi les OPTS cochées suffit pour chaque rôle. Une personne peut en déclarer plusieurs.", "One valid membership from any checked PTSO is enough for each role. A person may record more than one.")}</span>
             </> : null}
             renderItem={(externalCredentialIssuer) => {
-              const checked = riderRequirementIds.has(externalCredentialIssuer.id);
-              return (
-                <label className="requirement-row">
+              const roleRequirements = [
+                { contactType: "rider" as const, label: uiText(locale, "Cavalier", "Rider"), checked: riderRequirementIds.has(externalCredentialIssuer.id) },
+                { contactType: "owner" as const, label: uiText(locale, "Propriétaire du cheval", "Horse owner"), checked: ownerRequirementIds.has(externalCredentialIssuer.id) },
+              ];
+              return <div className="stack">{roleRequirements.map(({ contactType, label, checked }) => (
+                <label className="requirement-row" key={`${externalCredentialIssuer.id}:${contactType}`}>
                   <input
                     checked={checked}
                     disabled={!organization || Boolean(busyRequirementId)}
                     type="checkbox"
-                    onChange={(event) => void handleRequirementToggle(externalCredentialIssuer, event.target.checked)}
+                    onChange={(event) => void handleRequirementToggle(externalCredentialIssuer, contactType, event.target.checked)}
                   />
                   <span>
-                    <strong>{externalCredentialIssuer.code}</strong>
+                    <strong>{externalCredentialIssuer.code} · {label}</strong>
                     {externalCredentialIssuer.name}
                   </span>
                   <small>
@@ -950,7 +964,7 @@ function SettingsView({
                       : uiText(locale, "Validation manuelle ou par source liée", "Manual or linked-source validation")}
                   </small>
                 </label>
-              );
+              ))}</div>;
             }}
           />
           {!membershipIssuers.length ? <EmptyState label={uiText(locale, "Aucun émetteur externe configuré.", "No external credential issuer configured.")} /> : null}
