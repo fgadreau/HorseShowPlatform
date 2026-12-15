@@ -43,6 +43,7 @@ jobs:
       - run: npm run test:presentation-draw:browser
       - run: npm run test:association-team:browser
       - run: npm run test:association-settings:browser
+      - run: node scripts/association-logo.browser.mjs
       - run: npm run test:membership-csv
       - run: npm run test:membership-import:browser
       - run: npm run test:draw

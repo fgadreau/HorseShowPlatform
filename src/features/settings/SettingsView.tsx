@@ -1,6 +1,7 @@
 import {MembershipBillingSetup} from "./MembershipBillingSetup";
 import {HouseIneligibilitySettings} from './HouseIneligibilitySettings';
 import { AssociationTeamSettings } from "./AssociationTeamSettings";
+import { AssociationLogoSettings } from "./AssociationLogoSettings";
 import { MembershipImportSettings } from './MembershipImportSettings';
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
@@ -783,6 +784,7 @@ function SettingsView({
       <SettingsSection
         id="identity"
       >
+        {organization && context ? <AssociationLogoSettings key={organization.id} organization={organization} locale={locale} canAdminister={context.isPlatformAdmin || context.organizationMembers.some(member => member.organization_id === organization.id && member.user_id === context.profile.id && member.role === 'admin')} onRefresh={onRefresh} /> : null}
         <form className="stack" onSubmit={handleBillingSettingsSubmit}>
           <h3 className="settings-form-heading">{uiText(locale, "Identité de l’association", "Association identity")}</h3>
           <div className="form-grid">
