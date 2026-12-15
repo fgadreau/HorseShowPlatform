@@ -4394,45 +4394,62 @@ export async function createClass(input: ClassInput) {
   const client = requireSupabase();
   const organizationDisciplineId = input.organization_discipline_id
     ?? await findDefaultOrganizationDisciplineId(input.organization_id);
-  const { data, error } = await client
-    .from("classes")
-    .insert({
-      organization_id: input.organization_id,
-      show_id: input.show_id,
-      block_id: input.block_id,
-      organization_discipline_id: organizationDisciplineId,
-      class_template_id: input.class_template_id || null,
-      name: input.name,
-      description: input.description ?? null,
-      code: input.code || null,
-      level: input.level ?? null,
-      entry_fee: input.entry_fee ?? null,
-      judge_fee: input.judge_fee ?? null,
-      payout_schedule_type: input.payout_schedule_type ?? "none",
-      added_money: input.added_money ?? 0,
-      retainage_percent: input.retainage_percent ?? null,
-      trophy_or_plaque_fee: input.trophy_or_plaque_fee ?? 0,
-      sanctioning_fee_percent: input.sanctioning_fee_percent ?? null,
-      payout_rules: input.payout_rules ?? {},
-      payout_notes: input.payout_notes || null,
-      minimum_entries: input.minimum_entries ?? 2,
-      registration_status: input.registration_status ?? "open",
-      is_public: input.is_public ?? true,
-      back_number_policy_override: input.back_number_policy_override ?? null,
-      sort_order: input.sort_order ?? 1,
-      eligibility_rules: input.eligibility_rules ?? {},
-      notes: input.notes ?? null,
-    })
-    .select("*")
-    .single<ClassRecord>();
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    let sortOrder = input.sort_order;
+    if (sortOrder == null) {
+      const { data: lastClass, error: orderError } = await client
+        .from("classes")
+        .select("sort_order")
+        .eq("block_id", input.block_id)
+        .order("sort_order", { ascending: false })
+        .limit(1)
+        .maybeSingle<{ sort_order: number }>();
+      if (orderError) throw orderError;
+      sortOrder = (lastClass?.sort_order ?? 0) + 1;
+    }
+    const { data, error } = await client
+      .from("classes")
+      .insert({
+        organization_id: input.organization_id,
+        show_id: input.show_id,
+        block_id: input.block_id,
+        organization_discipline_id: organizationDisciplineId,
+        class_template_id: input.class_template_id || null,
+        name: input.name,
+        description: input.description ?? null,
+        code: input.code || null,
+        level: input.level ?? null,
+        entry_fee: input.entry_fee ?? null,
+        judge_fee: input.judge_fee ?? null,
+        payout_schedule_type: input.payout_schedule_type ?? "none",
+        added_money: input.added_money ?? 0,
+        retainage_percent: input.retainage_percent ?? null,
+        trophy_or_plaque_fee: input.trophy_or_plaque_fee ?? 0,
+        sanctioning_fee_percent: input.sanctioning_fee_percent ?? null,
+        payout_rules: input.payout_rules ?? {},
+        payout_notes: input.payout_notes || null,
+        minimum_entries: input.minimum_entries ?? 2,
+        registration_status: input.registration_status ?? "open",
+        is_public: input.is_public ?? true,
+        back_number_policy_override: input.back_number_policy_override ?? null,
+        sort_order: sortOrder,
+        eligibility_rules: input.eligibility_rules ?? {},
+        notes: input.notes ?? null,
+      })
+      .select("*")
+      .single<ClassRecord>();
 
-  if (error) {
-    throw error;
+    if (error) {
+      // Another organizer may have created a class after we read the last order.
+      if (input.sort_order == null && error.code === "23505" && error.message.includes("classes_block_sort_key") && attempt < 4) continue;
+      throw error;
+    }
+
+    const governingBodyAssignments = await syncGoverningBodyAssignments("class_governing_bodies", "class_id", data.id, input.governing_body_assignments ?? []);
+
+    return { ...data, governing_body_assignments: governingBodyAssignments };
   }
-
-  const governingBodyAssignments = await syncGoverningBodyAssignments("class_governing_bodies", "class_id", data.id, input.governing_body_assignments ?? []);
-
-  return { ...data, governing_body_assignments: governingBodyAssignments };
+  throw new Error("Impossible d'attribuer un ordre à la classe.");
 }
 
 export async function updateClass(id: string, input: ClassUpdateInput) {

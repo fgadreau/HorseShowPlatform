@@ -6760,6 +6760,9 @@ input::placeholder,textarea::placeholder {color:var(--text-muted);opacity:1}
 .control-late-options > label:first-child { min-width: min(100%, 260px); }
 .control-late-options .checkbox-line { display: inline-flex; align-items: center; gap: 8px; padding-bottom: 8px; }
 .control-late-options .checkbox-line input { flex: 0 0 18px; width: 18px; height: 18px; min-height: 18px; margin: 0; padding: 0; }
+.draw-section-class-list { display: grid; gap: 10px; }
+.draw-section-class-option { display: flex; align-items: center; gap: 10px; color: var(--text); }
+.draw-section-class-option input { flex: 0 0 18px; width: 18px; height: 18px; min-height: 18px; margin: 0; padding: 0; }
 .control-draw-modal { width: min(920px, calc(100vw - 30px)); }
 .control-draw-sheet { background: #fff; color: #202029; padding: 26px; }
 .control-draw-sheet header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 22px; border-bottom: 3px solid #68455f; padding-bottom: 14px; }
