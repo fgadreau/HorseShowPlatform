@@ -56,6 +56,23 @@ function main() {
   assertMaxThreeEntriesPerRiderClass(impossibleFixture);
   assertHasCompressedRiderGap(impossibleRuns, minimumGapWithEightHorsesBetween);
 
+  const sectionFixture = buildLargeDrawFixture();
+  const open = sectionFixture.classes[0];
+  const youth = makeClassRecord("section-youth", sectionFixture.block.id, "Youth", "Y");
+  sectionFixture.classes.push(youth);
+  const regular = sectionFixture.entries.find((entry) => entry.id === "entry-regular-1")!;
+  sectionFixture.entries.push({ ...regular, id: "youth-entry", class_id: youth.id });
+  const sectionRuns = buildShowScoreRunsForClass(sectionFixture.block.id, sectionFixture.entries, sectionFixture, {
+    sections: [
+      { id: "youth", subtitle: "Youth", classIds: [youth.id] },
+      { id: "open", subtitle: "Open", classIds: [open.id] },
+    ],
+  });
+  const youthRun = sectionRuns.find((run) => run.entryIds.includes("youth-entry"));
+  assert(youthRun?.sectionId === "youth" && youthRun.entryIds.includes(regular.id), "a team in both classes must appear once in the first matching section");
+  assert(sectionRuns.every((run, i) => run.draw === i + 1), "section runs must retain a unique increasing order across sections");
+  assert(sectionRuns.slice(1, 4).every((run) => run.isLate && run.sectionId === "open"), "late entries must start their own section");
+
   console.log("Draw test program OK");
   console.log(`Large bloc: ${largeRuns.length} runs, ${countLateRuns(largeRuns)} late, minimum repeated-rider gap ${minimumRepeatedRiderGap(largeRuns)}.`);
   console.log(`Impossible edge case: ${impossibleRuns.length} runs, minimum repeated-rider gap ${minimumRepeatedRiderGap(impossibleRuns)}.`);

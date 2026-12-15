@@ -1185,6 +1185,7 @@ export type ClassTemplate = {
 };
 
 export type Block = {
+  draw_section_config?: { sections: Array<{ id: string; subtitle: string; classIds: string[] }>; overrides: Record<string, string | null> };
   requires_association_back_number?: boolean;
   back_number_request_fee?: number | null;
   id: string;

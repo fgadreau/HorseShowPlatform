@@ -1,5 +1,6 @@
 import { PresentationDrawDialog, type PresentationDraw } from "./PresentationDraw";
-import { useMemo, useState } from "react";
+import { DrawSectionsEditor } from "./DrawSectionsEditor";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { AlertCircle, CalendarDays, ChevronDown, ChevronRight, Clock3, FileDown, FileText, ListOrdered, Plus, Radio, Send, Trophy, UserRoundPlus } from "lucide-react";
 import { EmptyState, ModalDialog, ViewIntro } from "../../components/ui";
@@ -29,7 +30,7 @@ import type {
   ShowScorePaidWarmup,
 } from "../../types/domain";
 import type { ViewKey } from "../../types/ui";
-import { createContact, createEntry, createHorse, createUploadedHorseHealthDocument, getPresentationDraw, loadCurrentBlockDrawPublication, updatePayoutCalculationStatus, verifyGvlCogginsDocument, verifyNrhaEligibility, verifyNrhaHorse } from "../../services/supabaseServices";
+import { createContact, createEntry, createHorse, createUploadedHorseHealthDocument, getPresentationDraw, loadBlockDrawSectionDraft, loadCurrentBlockDrawPublication, updatePayoutCalculationStatus, verifyGvlCogginsDocument, verifyNrhaEligibility, verifyNrhaHorse } from "../../services/supabaseServices";
 import { classScheduleStartLabel, compareScheduleClasses, showDayLabel } from "../classes/classUtils";
 import { uiText } from "../dashboard/shared";
 import { EntryForm } from "../entries/EntryForm";
@@ -68,6 +69,7 @@ type ControlRoomViewProps = {
   onVerifyNrhaEligibility: (input: Parameters<typeof verifyNrhaEligibility>[0]) => Promise<Awaited<ReturnType<typeof verifyNrhaEligibility>>>;
   onVerifyNrhaHorse: (input: Parameters<typeof verifyNrhaHorse>[0]) => Promise<Awaited<ReturnType<typeof verifyNrhaHorse>>>;
   onViewChange: (view: ViewKey) => void;
+  onRefresh: () => void;
 };
 
 export function ControlRoomView(props: ControlRoomViewProps) {
@@ -83,6 +85,9 @@ export function ControlRoomView(props: ControlRoomViewProps) {
   const [actionError, setActionError] = useState("");
   const [choosingLateEntryBlock, setChoosingLateEntryBlock] = useState(false);
   const [lateEntryBlock, setLateEntryBlock] = useState<Block | null>(null);
+  const [sectionsBlock, setSectionsBlock] = useState<Block | null>(null);
+  const [sectionDraft, setSectionDraft] = useState<{ blockId: string; version: number; runs: Array<Record<string, unknown>> } | null>(null);
+  const [sectionDraftError, setSectionDraftError] = useState("");
   const [latePlacement, setLatePlacement] = useState<"negative" | "end">("negative");
   const [chargeLateFee, setChargeLateFee] = useState(true);
   const [presentationDraw,setPresentationDraw]=useState<PresentationDraw|null>(null);
@@ -101,6 +106,20 @@ export function ControlRoomView(props: ControlRoomViewProps) {
   const actionRequired = blocks.filter((block) => block.block_type === "competition" && block.draw_prepared_at && (block.draw_version ?? 1) !== (block.draw_published_version ?? 0)).length;
   const reviewedResults = payoutCalculations.filter((calculation) => calculation.status === "reviewed").length;
   const publishedResults = payoutCalculations.filter((calculation) => calculation.status === "published").length;
+  const expandedBlock = blocks.find((block) => block.id === expandedBlockId);
+  const expandedVersion = expandedBlock?.draw_version ?? 0;
+  const expandedPublishedVersion = expandedBlock?.draw_published_version ?? 0;
+  useEffect(() => {
+    let current = true;
+    setSectionDraft(null);
+    setSectionDraftError("");
+    if (expandedBlockId && expandedVersion > expandedPublishedVersion) {
+      loadBlockDrawSectionDraft(expandedBlockId).then((runs) => {
+        if (current && runs) setSectionDraft({ blockId: expandedBlockId, version: expandedVersion, runs });
+      }).catch(() => { if (current) setSectionDraftError(expandedBlockId); });
+    }
+    return () => { current = false; };
+  }, [expandedBlockId, expandedVersion, expandedPublishedVersion]);
 
   async function runAction(key: string, action: () => Promise<void>) {
     setBusyKey(key);
@@ -217,7 +236,7 @@ export function ControlRoomView(props: ControlRoomViewProps) {
           onClose={() => setLateEntryBlock(null)}
         >
           <div className="control-late-options">
-            <label>{uiText(locale, "Position dans le draw", "Draw position")}<select value={latePlacement} onChange={(event) => setLatePlacement(event.target.value as "negative" | "end")}><option value="negative">{uiText(locale, "Draw négatif", "Negative draw")}</option><option value="end">{uiText(locale, "Fin de la classe", "End of class")}</option></select></label>
+            <label>{uiText(locale, "Position dans le draw", "Draw position")}<select value={latePlacement} onChange={(event) => setLatePlacement(event.target.value as "negative" | "end")}><option value="negative">{uiText(locale, "Début du draw ou de la section", "Beginning of draw or section")}</option><option value="end">{uiText(locale, "Fin du draw ou de la section", "End of draw or section")}</option></select></label>
             <label className="checkbox-line"><input checked={chargeLateFee} type="checkbox" onChange={(event) => setChargeLateFee(event.target.checked)} />{uiText(locale, `Ajouter les frais de retard (${show?.late_entry_fee_percent ?? 0} %)`, `Add late fee (${show?.late_entry_fee_percent ?? 0}%)`)}</label>
           </div>
           <EntryForm
@@ -253,6 +272,7 @@ export function ControlRoomView(props: ControlRoomViewProps) {
       ) : null}
 
       {presentationDraw ? <PresentationDrawDialog initial={presentationDraw} locale={locale} onClose={()=>setPresentationDraw(null)}/> : null}
+      {sectionsBlock ? <DrawSectionsEditor block={sectionsBlock} classes={classes} entries={entries} horses={props.horses} contacts={contacts} locale={locale} onClose={() => setSectionsBlock(null)} onSaved={() => { setSectionsBlock(null); props.onRefresh(); }} /> : null}
       {printDraw ? (
         <ModalDialog className="control-draw-modal" eyebrow="PDF" title={uiText(locale, "Draw officiel", "Official draw")} description={`${printDraw.block.name} · v${printDraw.publication.version}`} onClose={() => setPrintDraw(null)}>
           <DrawSheet block={printDraw.block} classes={classes} locale={locale} publication={printDraw.publication} show={show} />
@@ -270,8 +290,14 @@ export function ControlRoomView(props: ControlRoomViewProps) {
     const scratches = blockEntries.filter((entry) => ["scratched", "scratched_pending_refund"].includes(entry.status)).length;
     const unpaid = blockEntries.filter((entry) => entry.status === "pending_checkout").length;
     const setup = showScoreClassSetups.find((candidate) => candidate.block_id === block.id);
-    const runs = normalizeRuns(setup?.runs ?? []);
+    const runs = normalizeRuns(sectionDraft?.blockId === block.id && sectionDraft.version === (block.draw_version ?? 0) ? sectionDraft.runs : setup?.runs ?? []);
     const resultRuns = new Set(entryResults.filter((result) => result.block_id === block.id).map((result) => result.block_run_id)).size;
+    const sectionBestScores = new Map<string, number>();
+    for (const run of runs) {
+      if (!run.sectionLabel) continue;
+      const scores = entryResults.filter((result) => result.block_run_id === run.id && result.status === "scored" && typeof result.final_score === "number").map((result) => result.final_score as number);
+      if (scores.length) sectionBestScores.set(run.sectionLabel, Math.max(sectionBestScores.get(run.sectionLabel) ?? -Infinity, ...scores));
+    }
     const judges = blockJudgeAssignments.filter((assignment) => assignment.block_id === block.id).sort((a, b) => a.sort_order - b.sort_order);
     const expanded = expandedBlockId === block.id;
     const version = block.draw_version ?? (block.draw_prepared_at ? 1 : 0);
@@ -304,12 +330,14 @@ export function ControlRoomView(props: ControlRoomViewProps) {
         {expanded ? (
           <div className="control-block-detail">
             <div className="control-draw-preview">
-              <div className="control-section-head"><div><h3>{uiText(locale, "Ordre de passage", "Order of go")}</h3><p>{runs.length} {uiText(locale, "passages", "runs")}</p></div><div className="row-actions"><button className="ghost-button" type="button" onClick={() => setLateEntryBlock(block)}><Plus size={15} />{uiText(locale, "Inscription tardive", "Late entry")}</button>{version > 0 ? <button className="ghost-button" type="button" disabled={busyKey === `presentation:${block.id}`} onClick={()=>void runAction(`presentation:${block.id}`,async()=>setPresentationDraw(await getPresentationDraw(block.id)))}><FileDown size={15}/>{uiText(locale,"Draw de présentation","Presentation draw")}</button> : null}{publishedVersion > 0 ? <button className="ghost-button" disabled={busyKey === `pdf:${block.id}`} type="button" onClick={() => openOfficialDraw(block)}><FileText size={15} />PDF v{publishedVersion}</button> : null}</div></div>
-              <div className="control-run-list">{runs.slice(0, 8).map((run) => <div className={run.scratch ? "scratch" : ""} key={run.id}><strong>{formatDraw(run.draw)}</strong><span>{run.horse || "—"}<small>{run.rider || "—"}{run.backNumber ? ` · #${run.backNumber}` : ""}</small></span><em>{run.scratch ? "SCRATCH" : run.draw < 0 ? uiText(locale, "Tardif", "Late") : ""}</em></div>)}{!runs.length ? <p className="muted-line">{uiText(locale, "Le draw n'est pas encore généré.", "The draw has not been created yet.")}</p> : null}</div>
+              {sectionDraftError === block.id ? <p role="alert">{uiText(locale, "Impossible de vérifier le brouillon du draw.", "Unable to check the draft draw.")}</p> : null}
+              <div className="control-section-head"><div><h3>{uiText(locale, "Ordre de passage", "Order of go")}</h3><p>{runs.length} {uiText(locale, "passages", "runs")}</p></div><div className="row-actions">{!version ? <button className="ghost-button" type="button" onClick={() => setSectionsBlock(block)}>{uiText(locale, "Sections du draw", "Draw sections")}</button> : null}<button className="ghost-button" type="button" onClick={() => setLateEntryBlock(block)}><Plus size={15} />{uiText(locale, "Inscription tardive", "Late entry")}</button>{version > 0 ? <button className="ghost-button" type="button" disabled={busyKey === `presentation:${block.id}`} onClick={()=>void runAction(`presentation:${block.id}`,async()=>setPresentationDraw(await getPresentationDraw(block.id)))}><FileDown size={15}/>{uiText(locale,"Draw de présentation","Presentation draw")}</button> : null}{publishedVersion > 0 ? <button className="ghost-button" disabled={busyKey === `pdf:${block.id}`} type="button" onClick={() => openOfficialDraw(block)}><FileText size={15} />PDF v{publishedVersion}</button> : null}</div></div>
+              <div className="control-run-list">{runs.slice(0, 8).map((run) => <div className={run.scratch ? "scratch" : ""} key={run.id}><strong>{formatDraw(run.draw)}</strong><span>{run.horse || "—"}<small>{run.rider || "—"}{run.backNumber ? ` · #${run.backNumber}` : ""}{run.sectionLabel ? ` · ${run.sectionLabel}` : ""}</small></span><em>{run.scratch ? "SCRATCH" : run.draw < 0 ? uiText(locale, "Tardif", "Late") : ""}</em></div>)}{!runs.length ? <p className="muted-line">{uiText(locale, "Le draw n'est pas encore généré.", "The draw has not been created yet.")}</p> : null}</div>
             </div>
             <div className="control-results-preview">
               <div className="control-section-head"><div><h3>{uiText(locale, "Résultats par classe", "Results by class")}</h3><p>{resultRuns}/{runs.length || activeEntries.length} {uiText(locale, "passages reçus", "runs received")}</p></div>{publishableResults.length ? <button className="primary-button" disabled={busyKey === `results:${block.id}`} type="button" onClick={() => runAction(`results:${block.id}`, () => publishCompletedResults(block))}><Send size={15} />{uiText(locale, "Publier les classes terminées", "Publish completed classes")}</button> : null}</div>
               <div className="control-class-results">{blockClasses.map((classRecord) => { const calculation = calculations.find((item) => item.class_id === classRecord.id); return <div key={classRecord.id}><span><strong>{classRecord.name}</strong><small>{resultCountForClass(classRecord.id, entryResults)} {uiText(locale, "résultats synchronisés", "synced results")}</small></span><em className={`status-chip ${calculation?.status === "published" ? "success" : calculation?.status === "reviewed" ? "warning" : "neutral"}`}>{calculation ? resultStatusLabel(calculation, locale) : uiText(locale, "À préparer", "Not ready")}</em>{calculation?.status === "reviewed" ? <button className="text-button" disabled={busyKey === `class-result:${classRecord.id}`} type="button" onClick={() => runAction(`class-result:${classRecord.id}`, () => onUpdatePayoutCalculationStatus(calculation.id, "published"))}>{uiText(locale, "Publier", "Publish")}</button> : null}</div>; })}</div>
+              {Array.from(sectionBestScores, ([label, score]) => <p key={label}>{label} · {uiText(locale, "Meilleur score", "Best score")}: {score}</p>)}
               <button className="text-button control-results-link" type="button" onClick={() => onViewChange("results")}>{uiText(locale, "Réviser les calculs et les bourses", "Review calculations and payouts")}</button>
             </div>
           </div>
@@ -331,7 +359,7 @@ function WarmupEvent({ locale, warmup }: { locale: Locale; warmup: ShowScorePaid
   return <article className="control-schedule-event"><div className="control-time"><strong>{warmup.schedule_start_time || "—"}</strong><span>PAID WARMUP</span></div><Clock3 size={17} /><span><strong>{warmup.name}</strong><small>{warmup.entries.length} {uiText(locale, "inscriptions", "entries")} · {warmup.is_public_live ? uiText(locale, "public", "public") : uiText(locale, "privé", "private")}</small></span></article>;
 }
 
-type NormalizedRun = { id: string; draw: number; backNumber: string; rider: string; horse: string; scratch: boolean };
+type NormalizedRun = { id: string; draw: number; backNumber: string; rider: string; horse: string; scratch: boolean; sectionLabel: string };
 function normalizeRuns(runs: Array<Record<string, unknown>>): NormalizedRun[] {
   return runs.map((run, index) => ({
     id: String(run.blockRunId ?? run.runId ?? run.id ?? index),
@@ -339,6 +367,7 @@ function normalizeRuns(runs: Array<Record<string, unknown>>): NormalizedRun[] {
     backNumber: String(run.backNumber ?? run.back_number ?? ""),
     rider: String(run.rider ?? run.riderName ?? ""),
     horse: String(run.horse ?? run.horseName ?? ""),
+    sectionLabel: String(run.sectionLabel ?? ""),
     scratch: String(run.status ?? "").toLowerCase() === "scratch",
   }));
 }
@@ -346,7 +375,7 @@ function normalizeRuns(runs: Array<Record<string, unknown>>): NormalizedRun[] {
 function DrawSheet({ block, classes, locale, publication, show }: { block: Block; classes: ClassRecord[]; locale: Locale; publication: BlockDrawPublication; show: Show | null }) {
   const runs = normalizeRuns(publication.runs);
   const judgeNames = publication.judges.map((judge) => String(judge.name ?? judge.display_name ?? "")).filter(Boolean);
-  return <section className="control-draw-sheet"><header><div className="control-pdf-brand"><img alt="Horse Show Platform" src="/branding/hsp-logo-aubergine.svg" /></div><div><p>{show?.name}</p><h2>{block.name}</h2><span>{classes.filter((item) => item.block_id === block.id).map((item) => item.name).join(" · ")}</span></div><div><strong>DRAW</strong><span>v{publication.version}</span></div></header><div className="control-pdf-meta"><span>{uiText(locale, "Juges", "Judges")}: {judgeNames.join(", ") || "—"}</span><span>{block.scheduled_time || "—"}</span><span>{formatDate(publication.published_at)}</span></div><table><thead><tr><th>Draw</th><th>{uiText(locale, "Dossard", "Back no.")}</th><th>{uiText(locale, "Cheval", "Horse")}</th><th>{uiText(locale, "Cavalier", "Rider")}</th></tr></thead><tbody>{runs.map((run) => <tr key={run.id}><td>{formatDraw(run.draw)}</td><td>{run.backNumber || "—"}</td><td>{run.horse || "—"}</td><td>{run.rider || "—"}</td></tr>)}</tbody></table><footer>{uiText(locale, "Généré par Horse Show Platform", "Generated by Horse Show Platform")} · {new Date().toLocaleString(locale === "fr" ? "fr-CA" : "en-CA")}</footer></section>;
+  return <section className="control-draw-sheet"><header><div className="control-pdf-brand"><img alt="Horse Show Platform" src="/branding/hsp-logo-aubergine.svg" /></div><div><p>{show?.name}</p><h2>{block.name}</h2><span>{classes.filter((item) => item.block_id === block.id).map((item) => item.name).join(" · ")}</span></div><div><strong>DRAW</strong><span>v{publication.version}</span></div></header><div className="control-pdf-meta"><span>{uiText(locale, "Juges", "Judges")}: {judgeNames.join(", ") || "—"}</span><span>{block.scheduled_time || "—"}</span><span>{formatDate(publication.published_at)}</span></div><table><thead><tr><th>Draw</th><th>{uiText(locale, "Dossard", "Back no.")}</th><th>{uiText(locale, "Cheval", "Horse")}</th><th>{uiText(locale, "Cavalier", "Rider")}</th></tr></thead><tbody>{runs.map((run, index) => <Fragment key={run.id}>{run.sectionLabel && (index === 0 || runs[index - 1].sectionLabel !== run.sectionLabel) ? <tr><th colSpan={4}>{run.sectionLabel}</th></tr> : null}<tr><td>{formatDraw(run.draw)}</td><td>{run.backNumber || "—"}</td><td>{run.horse || "—"}</td><td>{run.rider || "—"}</td></tr></Fragment>)}</tbody></table><footer>{uiText(locale, "Généré par Horse Show Platform", "Generated by Horse Show Platform")} · {new Date().toLocaleString(locale === "fr" ? "fr-CA" : "en-CA")}</footer></section>;
 }
 
 function formatDraw(draw: number) { return draw > 0 ? String(draw).padStart(2, "0") : String(draw); }

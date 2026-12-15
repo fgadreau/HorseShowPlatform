@@ -11,6 +11,7 @@ import {ControlRoomView} from '/src/features/controlRoom/ControlRoomView.tsx';
 import {IncentiveProgramsSettings} from '/src/features/settings/IncentiveProgramsSettings.tsx';import '/src/styles.css';
 const locale=new URLSearchParams(location.search).get('lang')||'fr';window.calls=[];window.print=()=>{};
 const rows=Array.from({length:34},(_,i)=>({id:'run-'+i,draw:String(i+1),back_number:String(245+i),horse_name:'HSPRUN-'+String(i).padStart(2,'0')+(i%4===0?' Golden Champagne Whiz With A Very Long Registered Name':''),rider_name:'Alexandre Tremblay-Lapointe',sire_name:i===1?null:'Gunnatrashya With A Long Registered Name',dam_name:i===1?null:'Smart Chic Olena Golden Lady',birth_year:i===1?null:2021,classes:['101 - Non Pro Derby','102 - Open Level 1'],programs:i%3===0?[{name_fr:'Programme élevage du Québec',name_en:'Quebec Breeding Program',nominator_name:'Élevage des Érables et partenaires'},{name_fr:'Programme Performance',name_en:'Performance Program',nominator_name:null}]:[],scratch:i===2}));
+rows.forEach((row,i)=>{row.section_label=i<17?'Section 1 — Priorité':'Section 2 — Autres';});
 const draw={source:'published',version:1,generated_version:2,published_version:1,generated_at:'2026-11-15T17:00:00.000Z',reference_date:'2026-11-15',organization:{name:'Association de reining TEST',logo_url:'/branding/hsp-logo-aubergine.svg'},show_name:'Concours de présentation TEST',block:{id:'block',name:'Bloc Derby - Non Pro et Open',arena:'Manège principal'},rows};
 window.nominations=[{id:'nomination',organization_id:'org',incentive_program_id:'program',horse_id:'horse1',nomination_role:'horse',season_year:2020,status:'active',source:'import',nominated_on:'2020-01-01',valid_from:null,valid_until:null,qualifying_stallion_nomination_id:null,reference_number:'REF-1',notes:null,nominator_name:'Initial Nominator'}];
 window.fakeSupabase={rpc:async(name,args)=>{window.calls.push({name,args});if(name==='get_presentation_draw')return {data:{...draw,...(args.p_source==='generated'?{source:'generated',version:2,rows:rows.slice().reverse()}:{} )},error:null};if(name==='import_incentive_program_nominations')return {data:{imported:args.p_rows.length,failed:0,errors:[]},error:null};throw Error('Unexpected RPC '+name);},from(table){let payload,method,id;const chain={insert(value){payload=value;method='insert';return chain;},update(value){payload=value;method='update';return chain;},eq(key,value){id=value;return chain;},select(){return chain;},async single(){window.calls.push({table,method,payload,id});const row={...(window.nominations.find(n=>n.id===id)||{}),...payload,id:id||'new-nomination'};window.nominations=window.nominations.filter(n=>n.id!==row.id).concat(row);return {data:row,error:null};}};return chain;}};
@@ -31,7 +32,8 @@ try{
  for(const locale of ['fr','en']){
   const fr=locale==='fr';await page.goto('http://127.0.0.1:5214/presentation-fixture?lang='+locale);
   await page.getByRole('button',{name:/Derby/}).click();await page.getByRole('button',{name:fr?'Draw de présentation':'Presentation draw',exact:true}).click();
-  const dialog=page.getByRole('dialog');await expect(dialog.locator('.presentation-draw-sheet tbody tr')).toHaveCount(34);
+  const dialog=page.getByRole('dialog');await expect(dialog.locator('.presentation-draw-sheet tbody tr')).toHaveCount(36);
+  await expect(dialog.getByText('Section 1 — Priorité')).toBeVisible();await expect(dialog.getByText('Section 2 — Autres')).toBeVisible();
   await expect(dialog.locator('.presentation-score-box')).toHaveCount(34);assert.equal(await dialog.locator('.presentation-score-box').first().innerText(),'');
   await expect(dialog.getByRole('combobox')).toHaveValue('published');await dialog.getByRole('combobox').selectOption('generated');await expect(dialog.locator('.presentation-version')).toContainText(fr?'BROUILLON':'DRAFT');
   await dialog.getByRole('combobox').selectOption('published');await expect(dialog.locator('.presentation-version')).toContainText(fr?'Ordre publié':'Published draw');
@@ -78,6 +80,7 @@ try{
   },{bytes,locale});
   assert(result.pages>=2); assert(result.texts.slice(0,-1).every(t=>(t.match(/HSPRUN-\d{2}/g)||[]).length>=10),"At least 10 runs per full page");assert(result.dimensions.every(([w,h])=>Math.abs(w-792)<1&&Math.abs(h-612)<1));
   const all=result.texts.join(' ');for(let i=0;i<34;i++)assert(all.includes('HSPRUN-'+String(i).padStart(2,'0')));
+  assert(all.includes('Section 1'));assert(all.includes('Section 2'));
   assert(result.texts.every(t=>t.includes('Horse Show Platform')));assert(!all.includes('BROUILLON'));assert(!all.includes('DRAFT'));
   await review.locator('#pdf-page-1').screenshot({path:'.tmp/presentation-draw/'+locale+'-page-1.png'});
   await review.locator('#pdf-page-'+result.pages).screenshot({path:'.tmp/presentation-draw/'+locale+'-last-page.png'});

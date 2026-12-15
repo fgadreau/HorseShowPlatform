@@ -5643,17 +5643,23 @@ export async function prepareShowScoreClassSetup(input: {
     throw new Error("Les inscriptions ne sont pas encore fermees pour ce bloc.");
   }
 
+  const sectionConfig = await loadBlockDrawSections(input.classRecord.id);
+  if (sectionConfig.sections.length) {
+    const { data: current, error: currentError } = await client.from("blocks").select("draw_version,draw_prepared_at").eq("id", input.classRecord.id).single();
+    if (currentError) throw currentError;
+    if ((current?.draw_version ?? 0) > 0 || current?.draw_prepared_at) {
+      throw new Error("Ce draw par sections est déjà généré. Utilisez l'inscription tardive pour ajouter une équipe sans modifier les passages existants.");
+    }
+  }
   const runs = buildShowScoreRunsForClass(input.classRecord.id, input.entries, {
     contacts: input.contacts,
     classes: input.classes,
     horses: input.horses,
-  });
+  }, sectionConfig);
 
   if (!runs.length) {
     throw new Error("Aucune inscription a envoyer dans l'ordre de passage.");
   }
-
-  await saveShowScoreRunLinks(input.classRecord, runs);
 
   const assignedJudges = (input.blockJudgeAssignments ?? [])
     .filter((assignment) => assignment.block_id === input.classRecord.id)
@@ -5679,6 +5685,14 @@ export async function prepareShowScoreClassSetup(input: {
       name: classRecord.name,
       classNumber: classRecord.code || String(classRecord.sort_order),
     }));
+  if (sectionConfig.sections.length) {
+    const { data, error } = await client.rpc("prepare_section_draw", {
+      p_block: input.classRecord.id, p_runs: runs, p_judges: judges, p_classes: blockClasses,
+    }).single<ShowScoreBlockSetup>();
+    if (error) throw error;
+    return data;
+  }
+  await saveShowScoreRunLinks(input.classRecord, runs);
   const { data, error } = await client
     .from("show_score_block_setups")
     .upsert(
@@ -5710,6 +5724,23 @@ export async function prepareShowScoreClassSetup(input: {
   }
 
   return data;
+}
+
+export async function saveBlockDrawSections(blockId: string, config: NonNullable<Block["draw_section_config"]>) {
+  const { error } = await requireSupabase().from("block_draw_section_configs").upsert({ block_id: blockId, config }, { onConflict: "block_id" });
+  if (error) throw error;
+}
+
+export async function loadBlockDrawSections(blockId: string): Promise<NonNullable<Block["draw_section_config"]>> {
+  const { data, error } = await requireSupabase().from("block_draw_section_configs").select("config").eq("block_id", blockId).maybeSingle();
+  if (error) throw error;
+  return (data?.config as NonNullable<Block["draw_section_config"]> | undefined) ?? { sections: [], overrides: {} };
+}
+
+export async function loadBlockDrawSectionDraft(blockId: string): Promise<Array<Record<string, unknown>> | null> {
+  const { data, error } = await requireSupabase().from("block_draw_section_drafts").select("runs").eq("block_id", blockId).maybeSingle();
+  if (error) throw error;
+  return (data?.runs as Array<Record<string, unknown>> | undefined) ?? null;
 }
 
 export async function publishBlockDraw(blockId: string) {

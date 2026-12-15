@@ -8,6 +8,7 @@ import type {
   Show,
   ShowDay,
 } from "../types/domain";
+import { assignDrawSections, findSectionSpacingConflicts, type DrawSection } from "./drawSections";
 
 export type ShowScoreAssociation = {
   id: string;
@@ -79,6 +80,8 @@ export type ShowScoreRun = {
   isLate: boolean;
   drawGroup: "late" | "regular";
   latePlacement: "negative" | "end" | null;
+  sectionId?: string;
+  sectionLabel?: string;
 };
 
 type EntryRunGroup = {
@@ -105,6 +108,17 @@ type RunRelations = {
   horses: Horse[];
   contacts: Contact[];
 };
+
+export function getSectionRunCandidates(blockId: string, entries: Entry[], relations: RunRelations) {
+  const ids = new Set(relations.classes.filter((item) => item.block_id === blockId).map((item) => item.id));
+  const eligible = entries.filter((entry) => ids.has(entry.class_id) && drawEligibleEntryStatuses.has(entry.status));
+  return groupEntriesForPhysicalRuns(eligible, true).map((group) => ({
+    id: group.id,
+    classIds: group.entries.map((entry) => entry.class_id),
+    horse: relations.horses.find((horse) => horse.id === group.horse_id)?.name ?? "",
+    rider: formatContactName(relations.contacts.find((contact) => contact.id === (group.rider_contact_id || group.owner_contact_id))),
+  }));
+}
 
 type ShowScoreAdapterContext = {
   organizations: Organization[];
@@ -191,6 +205,7 @@ export function buildShowScoreRunsForClass(
   classId: string,
   entries: Entry[],
   relations: RunRelations,
+  sections?: { sections: DrawSection[]; overrides?: Record<string, string | null> },
 ): ShowScoreRun[] {
   const classesById = new Map(relations.classes.map((classRecord) => [classRecord.id, classRecord]));
   const blockClassIds = new Set(
@@ -199,7 +214,36 @@ export function buildShowScoreRunsForClass(
       .map((classRecord) => classRecord.id),
   );
   const eligibleEntries = entries.filter((entry) => blockClassIds.has(entry.class_id) && drawEligibleEntryStatuses.has(entry.status));
-  const eligibleRunGroups = groupEntriesForPhysicalRuns(eligibleEntries);
+  const eligibleRunGroups = groupEntriesForPhysicalRuns(eligibleEntries, Boolean(sections?.sections.length));
+  if (sections?.sections.length) {
+    const assignments = assignDrawSections(sections.sections, eligibleRunGroups.map((group) => ({
+      id: group.id,
+      classIds: group.entries.map((entry) => entry.class_id),
+    })), sections.overrides);
+    if ([...assignments.values()].some((assignment) => !assignment.sectionId)) {
+      throw new Error("Des équipes ne sont attribuées à aucune section.");
+    }
+    const ordered: EntryRunGroup[] = [];
+    const sectionByRun = new Map<string, { id: string; label: string }>();
+    sections.sections.forEach((section, sectionIndex) => {
+      const members = eligibleRunGroups.filter((group) => assignments.get(group.id)?.sectionId === section.id);
+      const first = stableShuffle(members.filter((group) => group.is_late && group.late_draw_placement !== "end"), `${classId}:${section.id}:late`);
+      const last = members.filter((group) => group.is_late && group.late_draw_placement === "end")
+        .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+      const regular = buildSpacedDrawOrder(members.filter((group) => !group.is_late), `${classId}:${section.id}`, [...ordered, ...first]);
+      for (const group of [...first, ...regular, ...last]) {
+        ordered.push(group);
+        sectionByRun.set(group.id, { id: section.id, label: `Section ${sectionIndex + 1}${section.subtitle.trim() ? ` — ${section.subtitle.trim()}` : ""}` });
+      }
+    });
+    const conflicts = findSectionSpacingConflicts(ordered.map((group) => ({ id: group.id, riderId: drawRiderKey(group) })), minimumRiderDrawSpacing);
+    if (conflicts.length) throw new Error("Ce tirage ne respecte pas l'espacement des passages d'un cavalier. Ajustez les sections.");
+    return ordered.map((group, index) => {
+      const run = toShowScoreRun(group, index + 1, classesById, relations);
+      const section = sectionByRun.get(group.id);
+      return run && section ? { ...run, sectionId: section.id, sectionLabel: section.label } : null;
+    }).filter((run): run is ShowScoreRun & { sectionId: string; sectionLabel: string } => Boolean(run));
+  }
   const negativeLateRunGroups = stableShuffle(
     eligibleRunGroups.filter((group) => group.is_late && group.late_draw_placement !== "end"),
     `${classId}:late`,
@@ -313,11 +357,11 @@ function formatDateLabel(date: string) {
   return date;
 }
 
-function groupEntriesForPhysicalRuns(entries: Entry[]): EntryRunGroup[] {
+function groupEntriesForPhysicalRuns(entries: Entry[], byTeam = false): EntryRunGroup[] {
   const groupsByKey = new Map<string, Entry[]>();
 
   entries.forEach((entry) => {
-    const key = physicalRunKey(entry);
+    const key = byTeam ? [entry.horse_id, entry.rider_contact_id || entry.owner_contact_id].join(":") : physicalRunKey(entry);
     const groupEntries = groupsByKey.get(key) ?? [];
     groupEntries.push(entry);
     groupsByKey.set(key, groupEntries);
@@ -335,7 +379,9 @@ function groupEntriesForPhysicalRuns(entries: Entry[]): EntryRunGroup[] {
       rider_contact_id: representative.rider_contact_id,
       owner_contact_id: representative.owner_contact_id,
       payer_contact_id: representative.payer_contact_id,
-      is_late: sortedEntries.some((entry) => entry.is_late),
+      // An additional late class for an existing team must not turn its
+      // already scheduled physical run into a late run.
+      is_late: byTeam ? sortedEntries.every((entry) => entry.is_late) : sortedEntries.some((entry) => entry.is_late),
       late_draw_placement: sortedEntries.some((entry) => entry.late_draw_placement === "end") ? "end" : "negative",
     };
   });
