@@ -934,6 +934,7 @@ export function Dashboard({
         {!showRouteUnavailable && effectiveView === "control-room" ? (
           <ControlRoomView
             locale={locale}
+            onRefresh={onRefresh}
             blocks={selectedShowBlocks}
             blockJudgeAssignments={selectedShowBlockJudgeAssignments}
             classes={selectedShowClasses}

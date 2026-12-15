@@ -222,7 +222,7 @@ function ScoringView({
                           <span>{run.rider || "-"}</span>
                           <span>{run.horse || "-"}</span>
                           <span>{run.owner || "-"}</span>
-                          <span>{formatRunClassNames(run, classes, blocks)}</span>
+                          <span>{formatRunClassNames(run, classes, blocks)}{run.sectionLabel ? <small> · {run.sectionLabel}</small> : null}</span>
                           <span className={`badge ${run.isLate || run.drawGroup === "late" ? "warning" : "info"}`}>
                             {run.isLate || run.drawGroup === "late" ? uiText(locale, "Tardif", "Late") : uiText(locale, "Régulier", "Regular")}
                           </span>
@@ -331,7 +331,7 @@ function ScoringView({
 
 function normalizeShowScoreRuns(runs: Array<Record<string, unknown>>): ShowScoreRun[] {
   return runs
-    .map((run, index) => {
+    .map((run, index): ShowScoreRun | null => {
       const entryId = stringFromRecord(run, "entryId") || stringFromRecord(run, "entry_id") || stringFromRecord(run, "id");
       const draw = numberFromRecord(run, "draw") ?? numberFromRecord(run, "order") ?? index + 1;
 
@@ -373,9 +373,13 @@ function normalizeShowScoreRuns(runs: Array<Record<string, unknown>>): ShowScore
         rider: stringFromRecord(run, "rider"),
         horse: stringFromRecord(run, "horse"),
         owner: stringFromRecord(run, "owner"),
+        classCodes: stringArrayFromRecord(run, "classCodes"),
+        sectionId: stringFromRecord(run, "sectionId") || undefined,
+        sectionLabel: stringFromRecord(run, "sectionLabel") || undefined,
         divisionNames: classNames.length ? classNames : stringArrayFromRecord(run, "division_names"),
         isLate: drawGroup === "late",
         drawGroup,
+        latePlacement: stringFromRecord(run, "latePlacement") === "end" ? "end" : drawGroup === "late" ? "negative" : null,
       };
     })
     .filter((run): run is ShowScoreRun => Boolean(run))

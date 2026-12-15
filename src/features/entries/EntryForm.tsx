@@ -449,11 +449,21 @@ function EntryForm({
       setPreauthAccepted(false);
       onCreated?.();
     } catch (error) {
+      const code = error && typeof error === "object" && "message" in error ? String(error.message) : "";
+      const sectionError = code.includes("DRAW_SECTION_ALREADY_STARTED")
+        ? uiText(locale, "Cette section a commencé : aucune inscription tardive ne peut y être ajoutée.", "This section has started: no late entry can be added.")
+        : code.includes("DRAW_SECTION_UNASSIGNED")
+          ? uiText(locale, "Cette équipe ne correspond à aucune section du draw.", "This team does not match any draw section.")
+          : code.includes("DRAW_SECTION_RIDER_SPACING")
+            ? uiText(locale, "Cette position ne respecte pas l'espacement entre les passages du cavalier. Choisissez l'autre position.", "This position does not preserve the spacing between the rider's runs. Choose the other position.")
+            : code.includes("DRAW_SECTION_NO_NUMBERING_SPACE")
+              ? uiText(locale, "Il n'y a plus de numéro disponible à cette position dans la section.", "There is no draw number available at this position in the section.")
+          : "";
       setSubmitMessage({
         tone: "error",
         message: [
           createdCount ? uiText(locale, `${createdCount} inscription${createdCount > 1 ? "s" : ""} créée${createdCount > 1 ? "s" : ""}. Les classes restantes sont conservées pour réessayer.`, `${createdCount} ${createdCount > 1 ? "entries" : "entry"} created. Remaining classes are kept for retry.`) : "",
-          error instanceof Error ? error.message : uiText(locale, "Impossible de créer les inscriptions sélectionnées.", "Unable to create selected entries."),
+          sectionError || (error instanceof Error ? error.message : uiText(locale, "Impossible de créer les inscriptions sélectionnées.", "Unable to create selected entries.")),
         ].filter(Boolean).join(" "),
       });
     } finally {
