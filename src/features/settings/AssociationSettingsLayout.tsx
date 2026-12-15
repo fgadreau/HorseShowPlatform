@@ -28,7 +28,7 @@ function sections(fr: boolean) {
 }
 const searchKeywords: Record<SettingsSectionId, string> = {
   'house-ineligibility': 'maison cavalier debutant gains liste ineligible ineligibilite csv import annee saison house rider eligibility year season',
-  identity: 'nom contact courriel email telephone adresse address province pays country devise currency TPS TVQ GST QST HST taxes facturation billing',
+  identity: 'nom contact courriel email telephone adresse address province pays country devise currency TPS TVQ GST QST HST taxes facturation billing logo image',
   team: 'administrateur admin secretaire secretary scribe annonceur announcer permissions acces access equipe team roles showscore',
   memberships: 'adhesion membre membership carte tarif prix price saison season validite expiration',
   'membership-import': 'csv import importer membre membership carte achat externe external gratuit gratuite free complimentary CA benevole board liaison lien cavalier rider utilisateur user',

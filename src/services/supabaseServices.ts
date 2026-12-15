@@ -1506,6 +1506,17 @@ export async function evaluateEntryEligibilityRequirements(entryId: string, refe
   return data;
 }
 
+export async function updateOrganizationLogo(id: string, logoUrl: string | null) {
+  const { data, error } = await requireSupabase()
+    .from("organizations")
+    .update({ logo_url: logoUrl })
+    .eq("id", id)
+    .select("id,logo_url")
+    .single<Pick<Organization, "id" | "logo_url">>();
+  if (error) throw error;
+  return data;
+}
+
 export async function updateOrganizationHealthSettings(
   id: string,
   input: OrganizationSettingsInput,

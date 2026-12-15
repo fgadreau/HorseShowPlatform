@@ -48,6 +48,13 @@
 .association-settings .settings-section-body .secondary-button:hover:not(:disabled) { background:#f6f1f7; }
 .association-settings .settings-section-body .secondary-button:disabled { opacity:.5; cursor:not-allowed; }
 .settings-form-heading { margin:10px 0 0; font-size:.95rem; }
+.association-logo-settings { display:grid; gap:12px; margin-bottom:22px; padding:16px; border:1px solid #eee7ef; border-radius:12px; background:#fcfafc; }
+.association-logo-settings h3, .association-logo-settings p { margin:0; }
+.association-logo-settings p { margin-top:5px; line-height:1.45; }
+.association-logo-preview { display:flex; align-items:center; justify-content:center; width:min(100%, 240px); height:120px; padding:12px; border:1px solid #e4dce8; border-radius:10px; background:white; color:var(--text-muted); }
+.association-logo-preview img { max-width:100%; max-height:100%; object-fit:contain; }
+.association-logo-settings input[type=file] { padding:8px; }
+.association-logo-settings [role=alert] { color:#a12626; }
 .membership-import-rows { display:grid; gap:12px; }
 .membership-import-row { border:1px solid #e4dce8; border-radius:12px; padding:16px; background:#fcfafc; overflow-wrap:anywhere; }
 .membership-import-row select { width:100%; min-width:0; }
