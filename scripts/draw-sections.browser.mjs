@@ -31,6 +31,18 @@ try {
   await sections.nth(0).getByLabel('Classe A').check();
   await sections.nth(1).getByLabel('Sous-titre').fill('Autres');
   await sections.nth(1).getByLabel('Classe B').check();
+  for (const width of [1200, 390]) {
+    await page.setViewportSize({width, height:900});
+    for (const label of await sections.nth(0).locator('.draw-section-class-option').all()) {
+      const box = await label.locator('input').boundingBox();
+      const text = await label.locator('span').boundingBox();
+      assert(box && text);
+      assert.equal(box.width, 18);
+      assert.equal(box.height, 18);
+      assert(box.x + box.width < text.x);
+      assert(Math.abs((box.y + box.height / 2) - (text.y + text.height / 2)) < 2);
+    }
+  }
   const team1 = page.getByLabel(/Cheval Un · Alex Un/);
   const team2 = page.getByLabel(/Cheval Deux · Sam Deux/);
   await expect(team1.locator('option[value="auto"]')).toContainText('Section 1');

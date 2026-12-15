@@ -48,6 +48,7 @@ jobs:
       - run: npm run test:draw
       - run: node --test scripts/draw-sections.test.mjs
       - run: node scripts/draw-sections.browser.mjs
+      - run: node scripts/class-creation.browser.mjs
       - run: npm run test:payout
       - run: npm run test:reports
       - run: npm run test:warmups

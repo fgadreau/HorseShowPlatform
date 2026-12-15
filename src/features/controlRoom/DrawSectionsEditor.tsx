@@ -43,11 +43,11 @@ export function DrawSectionsEditor({ block, classes, entries, horses, contacts, 
   }
   return <ModalDialog title={text("Sections du draw", "Draw sections")} eyebrow={block.name} onClose={onClose}>
     <p>{text("Les règles sont appliquées dans l'ordre des sections. Une équipe peut être déplacée manuellement.", "Rules are applied in section order. Teams can be assigned manually.")}</p>
-    <div className="stack">{config.sections.map((section, index) => <fieldset key={section.id}>
+    <div className="stack">{config.sections.map((section, index) => <fieldset className="stack nested-fieldset" key={section.id}>
       <legend>Section {index + 1}</legend>
       <label>{text("Sous-titre", "Subtitle")}<input value={section.subtitle} onChange={(e) => replaceSection(index, { ...section, subtitle: e.target.value })} /></label>
       <p>{text("Classes attribuées automatiquement", "Automatically assigned classes")}</p>
-      {blockClasses.map((item) => <label className="checkbox-line" key={item.id}><input type="checkbox" checked={section.classIds.includes(item.id)} onChange={(e) => replaceSection(index, { ...section, classIds: e.target.checked ? [...section.classIds, item.id] : section.classIds.filter((id) => id !== item.id) })} />{item.name}</label>)}
+      <div className="draw-section-class-list">{blockClasses.map((item) => <label className="draw-section-class-option" key={item.id}><input type="checkbox" checked={section.classIds.includes(item.id)} onChange={(e) => replaceSection(index, { ...section, classIds: e.target.checked ? [...section.classIds, item.id] : section.classIds.filter((id) => id !== item.id) })} /><span>{item.name}</span></label>)}</div>
       <div className="row-actions">
         <button type="button" disabled={index === 0} onClick={() => setConfig((current) => { const next = [...current.sections]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; return { ...current, sections: next }; })}>↑</button>
         <button type="button" disabled={index === config.sections.length - 1} onClick={() => setConfig((current) => { const next = [...current.sections]; [next[index], next[index + 1]] = [next[index + 1], next[index]]; return { ...current, sections: next }; })}>↓</button>
