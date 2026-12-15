@@ -90,13 +90,16 @@ try {
     await selector.selectOption('health');await expect(page.getByLabel(fr?"Politique de dossard de l'association":'Association back number policy')).toBeVisible();
     await selector.selectOption('credentials');
     const credentialChoices=page.locator('[data-settings-card="credentials"] .requirement-row');
-    await expect(credentialChoices.locator('strong')).toHaveText(['NRHA','CHEVAL_QUEBEC','EQUINE_ASSOCIATION_OF_YUKON']);
+    await expect(credentialChoices.locator('strong')).toHaveText(fr
+      ? ['NRHA · Cavalier','NRHA · Propriétaire du cheval','CHEVAL_QUEBEC · Cavalier','CHEVAL_QUEBEC · Propriétaire du cheval','EQUINE_ASSOCIATION_OF_YUKON · Cavalier','EQUINE_ASSOCIATION_OF_YUKON · Propriétaire du cheval']
+      : ['NRHA · Rider','NRHA · Horse owner','CHEVAL_QUEBEC · Rider','CHEVAL_QUEBEC · Horse owner','EQUINE_ASSOCIATION_OF_YUKON · Rider','EQUINE_ASSOCIATION_OF_YUKON · Horse owner']);
     const credentialGroups=page.locator('[data-settings-card="credentials"] .external-membership-group');
     await expect(credentialGroups.locator('legend')).toHaveText(['NRHA',fr?'OPTS':'PTSOs']);
-    await expect(credentialGroups.nth(0).getByRole('checkbox')).toHaveCount(1);
-    await expect(credentialGroups.nth(1).getByRole('checkbox')).toHaveCount(3);
+    await expect(credentialGroups.nth(0).getByRole('checkbox')).toHaveCount(2);
+    await expect(credentialGroups.nth(1).getByRole('checkbox')).toHaveCount(6);
     const optsToggle=credentialGroups.nth(1).getByRole('checkbox',{name:fr?'Exiger au moins une adhésion OPTS par cavalier':'Require at least one PTSO membership per rider',exact:true});
     await expect(optsToggle).not.toBeChecked();
+    await expect(credentialGroups.nth(1).getByRole('checkbox',{name:fr?'Exiger au moins une adhésion OPTS par propriétaire':'Require at least one PTSO membership per horse owner',exact:true})).not.toBeChecked();
     const catalogs=await page.evaluate(()=>[window.membershipOptions,window.existingMembershipOptions,window.horseOptions]);
     assert.deepEqual(catalogs,[
       ['CHEVAL_QUEBEC','EQUINE_ASSOCIATION_OF_YUKON','NRHA'],
