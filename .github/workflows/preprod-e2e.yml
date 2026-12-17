@@ -1,13 +1,7 @@
 name: Preprod E2E robot
 
 on:
-  push:
-    branches:
-      - preprod
-      # Maintenance branches run isolated checks without PREPROD credentials.
-      - 'robot/**'
-  schedule:
-    - cron: "0 7 * * *"
+  # Démarrages automatiques suspendus jusqu'à la mise à jour du robot.
   workflow_dispatch:
     inputs:
       mode:

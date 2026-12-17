@@ -10,6 +10,9 @@ secrétariat, championnat, calcul des bourses et publication des résultats.
 
 ### Exécution planifiée et choix de la branche
 
+Les démarrages automatiques sont désormais suspendus. La description suivante
+présente le mécanisme de planification prévu avant cette suspension.
+
 GitHub lance le cron depuis la branche par défaut `main`. Sur cette branche,
 le workflow sert uniquement à déclencher `preprod-e2e.yml` avec `ref=preprod` et
 le mode `mega` par défaut. Un lancement manuel depuis `main` est redirigé de la
@@ -208,7 +211,7 @@ Le lanceur local récupère les clés du Supabase local sans les écrire sur dis
 Il réutilise `VITE_PRODUCTION_SUPABASE_PROJECT_REF` de la configuration du dépôt
 pour conserver le garde-fou anti-PROD.
 
-Pour le jeu nocturne plus volumineux :
+Pour le jeu plus volumineux :
 
 ```bash
 npm run test:e2e:local:mega
@@ -259,21 +262,20 @@ coordonnées réalistes et une longueur limite de champ.
 
 Lorsque des données sont conservées, supprimer manuellement seulement
 l'association `[E2E]` correspondant au `runId`, puis le compte `example.test`.
-Ne jamais activer cette option dans l'exécution nocturne.
+Ne jamais activer cette option dans l'automatisation GitHub.
 
 ## Automatisation GitHub
 
-Le workflow `.github/workflows/preprod-e2e.yml` lance un `smoke` à chaque mise à
-jour de la branche permanente `preprod`, lance le mode `mega` chaque nuit,
-permet un déclenchement manuel `smoke` ou `mega` et expose `workflow_call` pour
-être appelé par un autre déploiement. Les variables non sensibles sont
-configurées dans GitHub Variables et les clés dans GitHub Secrets. Le rapport
-Playwright est téléversé comme artefact même en cas d'échec.
+Les démarrages automatiques du robot, la nuit et lors d'une mise à jour de
+`preprod` ou d'une branche de maintenance, sont suspendus jusqu'à sa mise à jour.
+Le workflow `.github/workflows/preprod-e2e.yml` permet un déclenchement manuel
+`smoke` ou `mega` et expose `workflow_call` pour être appelé par un autre
+déploiement. Les variables non sensibles sont configurées dans GitHub Variables
+et les clés dans GitHub Secrets. Le rapport Playwright est téléversé comme
+artefact même en cas d'échec.
 
-Le déclenchement nocturne est défini sur la branche par défaut `main`, mais sa
-cible demeure toujours l'URL et le projet Supabase de `preprod`. Les garde-fous
-comparent également la référence Supabase avec celle de PROD avant toute
-écriture.
+La cible demeure l'URL et le projet Supabase de `preprod`. Les garde-fous comparent
+également la référence Supabase avec celle de PROD avant toute écriture.
 
 ## Capacité publique
 
