@@ -1,4 +1,3 @@
-import {DocumentPdf} from './DocumentPdf';
 import {PdfDownload} from './PdfDownload';
 import {InvoiceEmail} from './InvoiceEmail';
 import {invoiceBody} from '../../../server/billing/invoice-html.mjs';
@@ -12,7 +11,6 @@ export function DocumentView({document,locale,personal=true,invoicePreview=false
   {!invoicePreview&&showPdfControls&&<>
    <PdfDownload document={document} personal={personal} locale={locale}/>
    {!personal&&<InvoiceEmail document={document} locale={locale}/>}
-   <details className="finance-pdf-archive"><summary>{locale==='fr'?'Version PDF archivée':'Archived PDF version'}</summary><DocumentPdf documentId={document.id} personal={personal} locale={locale}/></details>
   </>}
  </>;
 }
