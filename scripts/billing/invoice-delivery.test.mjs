@@ -61,6 +61,16 @@ test('delivery authorizes scope and document with caller token before rendering;
  const f=setup();const res=await request(f.handler);assert.equal(res.statusCode,200);assert.equal(res.headers['Content-Type'],'application/pdf');assert.match(res.headers['Cache-Control'],/no-store/);assert.equal(f.renders,1);assert.deepEqual(f.calls.map(c=>c.name),['billing_pdf_status','get_billing_document']);
  assert.equal((await request(f.handler,{body:{documentId:id,locale:'fr',personal:false,html:'<p>fake invoice</p>'}})).statusCode,400);assert.equal(f.renders,1);
 });
+test('each requested PDF is authorized and regenerated without storing the PDF',async()=>{
+ const f=setup();
+ for(let i=0;i<2;i++){
+  const res=await request(f.handler);
+  assert.equal(res.statusCode,200);assert.match(res.headers['Cache-Control'],/no-store/);
+  assert.equal(res.body.toString(),'%PDF-fixture');
+ }
+ assert.equal(f.renders,2);
+ assert.deepEqual(f.calls.map(c=>c.name),['billing_pdf_status','get_billing_document','billing_pdf_status','get_billing_document']);
+});
 test('unauthorized, cross-account, missing, malformed and wrong-environment requests never launch Chromium',async()=>{
  for(const options of [{authorized:false},{found:null},{validUser:false},{found:{...document,id:'other'}},{overrideEnv:{VITE_DEPLOY_ENV:'production'}},{overrideEnv:{VITE_PRODUCTION_SUPABASE_PROJECT_REF:PREPROD_REF}}]){const f=setup(options);assert.notEqual((await request(f.handler)).statusCode,200);assert.equal(f.renders,0);}
  const f=setup();for(const options of [{headers:{origin:'https://evil.example'}},{headers:{authorization:''}},{method:'GET'},{body:{documentId:'bad',locale:'fr',personal:false}},{body:{documentId:id,locale:'xx',personal:false}}])assert.notEqual((await request(f.handler,options)).statusCode,200);assert.equal(f.renders,0);
